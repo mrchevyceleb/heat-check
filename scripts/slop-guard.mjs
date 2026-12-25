@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,5 +70,10 @@ for (const file of files) {
 }
 for (const pack of packs) flag(pack, 'orphaned offline copy (run npm run pack)');
 
+for (const [doc, maxWords] of [['AGENTS.md', 500], ['CLAUDE.md', 50]]) {
+  if (!existsSync(doc)) continue;
+  const words = readFileSync(doc, 'utf8').trim().split(/\s+/).filter(Boolean).length;
+  if (words > maxWords) flag(doc, `rule-file-bloat: ${words} words (limit: ${maxWords}). Move deep reference into docs/.`);
+}
 console.log('Slop Guard: ' + findings + ' findings');
 if (findings) process.exitCode = 1;
