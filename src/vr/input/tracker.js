@@ -98,7 +98,7 @@ export class Tracker{
  constructor(){this.t=0;this.hand=[new Hand(0),new Hand(1)];
   this.head={p:V(),q:Q(),v:V(),stand:0,crouch:0,hop:null};
   this.rigp=V();this.rigq=Q();this.rigv=V();this.rigp0=V();this.rigq0=Q();this.hasRig=false;
-  this.seen=[false,false];this.hy=0;this.still=0;this.air=0;this.rise=[];this.hopped={v:0,t:0};this.lhead=V();this.lhv=V()}
+  this.seen=[false,false];this.hy=0;this.still=0;this.air=0;this.rise=[];this.hopped={v:0,t:0};this.lhead=V();this.lhv=V();this.pilot=null}
  // the rig is about to jump (teleport, sub): do not read that as hand speed
  cut(){this.hasRig=false}
  // take the current head height as standing height
@@ -111,6 +111,7 @@ export class Tracker{
   this.rigv.subVectors(this.rigp,this.rigp0).divideScalar(dt);
   if(!this.hasRig||this.rigp.distanceTo(this.rigp0)>.4||this.rigq.angleTo(this.rigq0)>.25)this.rigv.set(0,0,0); // teleport or snap turn
   this.rigp0.copy(this.rigp);this.rigq0.copy(this.rigq);this.hasRig=true;
+  if(this.pilot){this.runPilot(t,dt);return}
   const viewer=frame.getViewerPose(ref);if(viewer)this.headPose(t,dt,viewer.transform);
   const seen=this.seen;seen[0]=seen[1]=false;
   for(const src of frame.session.inputSources){const i=src.handedness=='left'?0:src.handedness=='right'?1:-1;if(i<0)continue;
@@ -149,6 +150,17 @@ export class Tracker{
    vB.subVectors(prox,c).applyQuaternion(qB);vC.subVectors(tip,c).applyQuaternion(qB);const s=h.fingers[k];s[0]=vB.x;s[1]=vB.y;s[2]=vB.z;s[3]=vC.x;s[4]=vC.y;s[5]=vC.z}
   h.src='hand';h.curl=curl;h.grip=curl;h.trig=clamp((.07-jp[5].distanceTo(jp[10]))/.05,0,1);h.now.grip=curl>(h.now.grip?.1:.2);h.button('trig',h.trig);h.now.a=h.now.b=h.now.stick=false;h.stick.x=h.stick.y=0;
   h.sample(t,dt,c,qA);return true}
+ // dev/playtest autopilot: feeds synthetic rig-local head & controller state through the real tracker pipeline
+ runPilot(t,dt){const p=typeof this.pilot=='function'?this.pilot(t,dt,this):this.pilot;if(!p)return;
+  if(p.head){const hp=p.head.p,hq=p.head.q;this.headPose(t,dt,{position:vA.set(hp[0],hp[1],hp[2]),orientation:qA.set(hq[0],hq[1],hq[2],hq[3])})}
+  for(let i=0;i<2;i++){const h=this.hand[i],s=p.hands?.[i];
+   if(!s||s.on===false){h.lost+=dt;h.coast(dt);this.place(h);continue}
+   h.src='controller';h.trig=s.trig??0;h.grip=s.grip??0;h.button('trig',h.trig);h.button('grip',h.grip);
+   h.now.stick=!!s.stick;h.now.a=!!s.a;h.now.b=!!s.b;h.stick.x=s.sx??0;h.stick.y=s.sy??0;
+   h.curl=Math.max(h.grip*.85,h.trig*.6);h.synth();
+   qA.set(s.q[0],s.q[1],s.q[2],s.q[3]);vA.set(s.p[0],s.p[1],s.p[2]);
+   if(!s.palm){vA.add(vB.copy(OFFSET[i]).applyQuaternion(qA));qA.multiply(GRIP_TO_PALM[i])}
+   h.sample(t,dt,vA,qA);this.place(h)}}
  // rig-local -> court
  place(h){h.rigp.copy(this.rigp);h.rigq.copy(this.rigq);h.rigv.copy(this.rigv);
   h.p.copy(h.lp).applyQuaternion(this.rigq).add(this.rigp);h.q.copy(h.lq).premultiply(this.rigq);

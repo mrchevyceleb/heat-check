@@ -18,6 +18,17 @@ export class Pointers {
   update() {
     const xr = this.app.renderer.xr, session = xr.getSession(), frame = session && xr.getFrame(), ref = frame && xr.getReferenceSpace();
     for (const p of this.p) { p.on = false; p.pressed = p.released = p.backPressed = false; }
+    if (this.app.tracker?.pilot) {
+      for (const h of this.app.tracker.hand) {
+        if (!h.on) continue;
+        const p = this.p[h.i], v = h.trig, was = p.down, back = !!h.now.b;
+        p.on = true; p.hand = false; p.o.copy(h.p); p.d.copy(h.f); p.tip.copy(h.p);
+        p.down = was ? v > .35 : v > .65; p.pressed = p.down && !was; p.released = !p.down && was;
+        p.stickX = h.stick.x; p.stickY = h.stick.y; p.backPressed = back && !p.back; p.back = back;
+      }
+      for (const p of this.p) if (!p.on && p.down) { p.down = false; p.released = true; }
+      return;
+    }
     if (ref) {
       const rig = this.app.rig; rig.updateWorldMatrix(true, false);
       const sources = session.inputSources;

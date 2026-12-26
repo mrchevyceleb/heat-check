@@ -316,7 +316,9 @@ class App {
   // ---------------------------------------------------------------- debug menu (\ , L3+R3, ?dev=1) & Pause (solo R3)
   pollCombo(xrFrame) {
     let left = false, right = false, both = false;
-    if (xrFrame) {
+    if (this.tracker?.pilot) {
+      left = !!this.tracker.hand[0].now.stick; right = !!this.tracker.hand[1].now.stick; both = left && right;
+    } else if (xrFrame) {
       for (const src of xrFrame.session.inputSources) {
         if (!src.gamepad?.buttons[3]?.pressed) continue;
         if (src.handedness === 'left') left = true;

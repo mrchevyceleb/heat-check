@@ -5,7 +5,12 @@ import puppeteer from 'puppeteer-core';
 import http from 'node:http'; import net from 'node:net'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 
-const argv = process.argv.slice(2), scene = argv.shift(), opt = { w: 1280, h: 720, out: '_tmp/out', cap: 90 }, args = {};
+const argv = process.argv.slice(2);
+if (argv.includes('--quest')) {
+  const { runOnQuest } = await import('./quest.mjs');
+  await runOnQuest(argv);
+}
+const scene = argv.shift(), opt = { w: 1280, h: 720, out: '_tmp/out', cap: 90 }, args = {};
 for (let i = 0; i < argv.length; i++) { if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i]; else { const [k, ...v] = argv[i].split('='); args[k] = v.join('='); } }
 mkdirSync(opt.out, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms)), log = (...a) => console.log(...a);
