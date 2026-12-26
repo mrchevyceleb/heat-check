@@ -67,9 +67,12 @@ export function assistShot(p,v,w,side,within){if(!(within>0))return null;const r
    The line stays yours. lean is how far short or long this arm usually throws (a log ratio), taken out first, so the
    lower settings, which share less, are still fair to a soft or a strong arm. {v, off: how far this one was} */
 export function settle(p,v,w,side,share,lean=0){const t=solveSwish(p,v,w,side);if(!t)return null;
- const a=len(v)||1,off=Math.log(len(t)/a),fade=clamp(2-Math.abs(off)/.6,0,1),usual=lean*Math.min(1,share*1.8),k=fade*share,flat=Math.hypot(v[0],v[2])||1e-6;
- const el=Math.atan2(v[1],flat),th=el+(Math.atan2(t[1],Math.hypot(t[0],t[2]))-el)*k,sp=a*Math.exp(fade*(usual+(off-usual)*share)),c=Math.cos(th)*sp/flat;
- return{v:[v[0]*c,Math.sin(th)*sp,v[2]*c],off}}
+ const a=len(v)||1,off=Math.log(len(t)/a),fade=off>0?clamp(3.2-off/.8,0,1):clamp(2+off/.6,0,1),usual=lean*Math.min(1,share*1.8),k=fade*share,flat=Math.hypot(v[0],v[2]);
+ const gap=off-usual,lift=gap>.25?(gap-.25)*Math.min(1,share*1.15):0;
+ const tFlat=Math.hypot(t[0],t[2])||1e-6,mix=flat<.5?clamp((.5-flat)/.4,0,1)*k:0;
+ const ux=(flat>1e-6?v[0]/flat:t[0]/tFlat)*(1-mix)+t[0]/tFlat*mix,uz=(flat>1e-6?v[2]/flat:t[2]/tFlat)*(1-mix)+t[2]/tFlat*mix,ul=Math.hypot(ux,uz)||1;
+ const el=Math.atan2(v[1],flat||1e-6),th=el+(Math.atan2(t[1],tFlat)-el)*k,sp=a*Math.exp(fade*(usual+lift+(gap-lift)*share)),c=Math.cos(th)*sp/ul;
+ return{v:[ux*c,Math.sin(th)*sp,uz*c],off}}
 
 // mate: {x,y,z (chest), vx,vz}. zip: how much of a weak pass's missing speed is made up
 export function assistPass(p,v,w,mate,cone,zip=0){if(!(cone>0))return null;let flat=Math.hypot(v[0],v[2]);if(flat<.8)return null;

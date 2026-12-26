@@ -44,6 +44,7 @@ const CLIP = { idle: ['102_22', .4], ready: ['102_22', .1] };
 function person(spec, { x = 0, z = 0, yaw = 0, mode = 'hero', team = 0, sweat = .45, clip = 'idle', t, gfx, arms } = {}) {
   const g = gfx ?? core.athlete.vr.make(spec, TEAMS[team] ?? team, false, { mode });
   const body = new Body(core.rig, g.scale);
+  if (g.v?.morph?.build) body.wide = g.v.morph.build.wide;
   const [c, at] = CLIP[clip] ?? [clip, .4];
   const db = core.db, cl = db.clips[c];
   db.sample(Math.min(cl.e - 1, cl.s + (t ?? at) * db.fps), false, PQ, PP);

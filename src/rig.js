@@ -34,7 +34,7 @@ function along(g,i,q,w,m,o){const ax=-g[i],ay=-g[i+1],az=-g[i+2],aw=g[i+3],bx=q[
  if(w>.97||w<.03||s*v<-.96)s=v<0?-1:1;
  m[o]=s*x;m[o+1]=s*y;m[o+2]=s*z;m[o+3]=s*v;let l=0;for(let j=0;j<4;j++){g[i+j]+=(s*q[j]-g[i+j])*w;l+=g[i+j]*g[i+j]}l=1/Math.sqrt(l);for(let j=0;j<4;j++)g[i+j]*=l}
 export class Body{
- constructor(rig,scale=1){this.rig=rig;this.scale=scale;const n=rig.n;this.gq=new Float32Array(n*4);this.gp=new Float32Array(n*3);this.mat=new Float32Array(n*16);this.x=0;this.y=0;this.z=0;this.yaw=0;
+ constructor(rig,scale=1){this.rig=rig;this.scale=scale;this.wide=1;const n=rig.n;this.gq=new Float32Array(n*4);this.gp=new Float32Array(n*3);this.mat=new Float32Array(n*16);this.x=0;this.y=0;this.z=0;this.yaw=0;
   this.lock=[0,1].map(()=>({on:0,x:0,z:0,yaw:0,ox:0,oz:0,oy:0,h:0,t:0,up:0,px:null,pz:0,T:0,v:0,f:0,step:false,q:new Float32Array(5)/* last ankle turn */}));this.slow=[0,1].map(()=>[0,1,2].map(()=>new Float32Array(5)));this.armRate=[0,0];/* last arm turns, and the fastest each arm may turn (rad/s, 0: as posed) */this.curl=[[.2,.2,.25,.3,.35],[.2,.2,.25,.3,.35]];this.spread=[0,0];this.tcurl=[[.2,.2,.25,.3,.35],[.2,.2,.25,.3,.35]];this.tspread=[0,0];this.sink=0;this.crouch=0;/* extra dip of the hips, set by the action (landings) */this.ball=null;this.hands=null;this.grab=rig.side.map(S=>S.palm);this.look=null;this.elbow=[[0,0,0],[0,0,0]]/* the way each elbow last bent */;this.ly=0;this.lp=0;this.lean=[0,0];this.cl=[];for(let i=0;i<8;i++)this.cl.push({p:null,v:[0,0,0]});this.twist=0;this.bend=0}
  // the drawn hand's own thickness: where its palm meets a ball and how far each finger can close on one
  measure(mesh){this.hands=[0,1].map(k=>measureHand(mesh,this.rig,k,R_BALL/this.scale));this.grab=this.hands.map(H=>H.palm.toArray())}
@@ -50,8 +50,8 @@ export class Body{
  key(){const a=this.ka;this.ka=this.kb;this.kb=a;this.keep()}
  tween(u){const n=this.rig.n,a=this.ka,b=this.kb,gp=this.gp;for(let i=0;i<n;i++)nlerp(this.gq,i*4,a,i*4,b,i*4,u);for(let i=0;i<n*3;i++)gp[i]=lerp(a[n*4+i],b[n*4+i],u);this.matrices()}
  // ---- base pose
- fk(anim){const r=this.rig,gq=this.gq,gp=this.gp,C=r.core;for(let j=0;j<NJ;j++){const b=C[j],p=r.par[b];if(p<0){for(let k=0;k<4;k++)gq[b*4+k]=anim.q[k];gp[b*3]=anim.pel[0];gp[b*3+1]=anim.pel[1];gp[b*3+2]=anim.pel[2]}
-   else{qmul(gq,b*4,gq,p*4,anim.q,j*4);const o=r.o[b];qrot(v1,0,gq,p*4,o[0],o[1],o[2]);gp[b*3]=gp[p*3]+v1[0];gp[b*3+1]=gp[p*3+1]+v1[1];gp[b*3+2]=gp[p*3+2]+v1[2]}}}
+ fk(anim){const r=this.rig,gq=this.gq,gp=this.gp,C=r.core,sL=r.side[0].arm,sR=r.side[1].arm,dw=this.wide-1;for(let j=0;j<NJ;j++){const b=C[j],p=r.par[b];if(p<0){for(let k=0;k<4;k++)gq[b*4+k]=anim.q[k];gp[b*3]=anim.pel[0];gp[b*3+1]=anim.pel[1];gp[b*3+2]=anim.pel[2]}
+   else{qmul(gq,b*4,gq,p*4,anim.q,j*4);const o=r.o[b],sx=dw&&(b==sL||b==sR)?r.head[b][0]*dw:0;qrot(v1,0,gq,p*4,o[0]+sx,o[1],o[2]);gp[b*3]=gp[p*3]+v1[0];gp[b*3+1]=gp[p*3+1]+v1[1];gp[b*3+2]=gp[p*3+2]+v1[2]}}}
  // rotate a joint (global delta) and carry its descendants among the core set
  turn(j,q,pivot){const r=this.rig,C=r.core,gq=this.gq,gp=this.gp,b0=C[j],px=pivot?pivot[0]:gp[b0*3],py=pivot?pivot[1]:gp[b0*3+1],pz=pivot?pivot[2]:gp[b0*3+2];
   for(let k=0,U=r.under[j];k<U.length;k++){const b=U[k];for(let i=0;i<4;i++)q3[i]=gq[b*4+i];qmul(gq,b*4,q,0,q3,0);if(b!=b0||pivot){qrot(v1,0,q,0,gp[b*3]-px,gp[b*3+1]-py,gp[b*3+2]-pz);gp[b*3]=px+v1[0];gp[b*3+1]=py+v1[1];gp[b*3+2]=pz+v1[2]}}}

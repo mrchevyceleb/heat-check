@@ -199,7 +199,7 @@ const LIMBS = {       // the part, the segment it is round, and where along it t
 const fade = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function parts(bones) {
   const head = n => bones.find(b => b.n === n).h;
-  return bones.map(({ n }) => {
+  const list = bones.map(({ n }) => {
     const side = /_[lr]$/.test(n) ? n.slice(-2) : '', key = side ? n.slice(0, -2) : n;
     if (TORSO[key]) return { torso: TORSO[key] };
     if (!LIMBS[key]) return null;
@@ -207,8 +207,11 @@ function parts(bones) {
     const length = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
     return { part, A, a: [0, 1, 2].map(k => (B[k] - A[k]) / length), length, f0, f1, x: A[0] > 0 ? 1 : -1 };
   });
+  list.shX = Math.abs(head('upperarm_l')[0]);
+  return list;
 }
 function frame(pos, m, rules, B) {
+  const shShift = rules.shX * (B.wide - 1);
   for (let i = 0; i < m.n; i++) {
     const o = i * 3, x = pos[o], y = pos[o + 1], z = pos[o + 2];
     let dx = 0, dy = 0, dz = 0;
@@ -225,9 +228,10 @@ function frame(pos, m, rules, B) {
         k += B.delt * fade(-.12, .16, t) * (1 - fade(.28, .62, t)) * (.6 + .4 * out);
       }
       dx += w * rx * k; dy += w * ry * k; dz += w * rz * k;
-      const root = R.part === 'arm' ? B.wide : R.part === 'thigh' ? B.hip : 1;
-      dx += w * A[0] * (root - 1) * (1 - Math.max(0, Math.min(1, t)));
+      if (R.part === 'thigh') dx += w * A[0] * (B.hip - 1) * (1 - Math.max(0, Math.min(1, t)));
     }
+    // Body.fk() translates the widened shoulder joint by shShift; blend-zone vertices take only the difference so bind pose stays seamless and arms pivot around the true widened socket
+    if (m.armS) dx += (m.arm0[i] - m.armS[i]) * shShift;
     pos[o] = x + dx; pos[o + 1] = y + dy; pos[o + 2] = z + dz;
   }
 }

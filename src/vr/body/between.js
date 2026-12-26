@@ -15,7 +15,7 @@ const CHAINS = [
 const ARM = /^(upperarm|uparmtw|lowerarm|loarmtw|hand|thumb_0\d|index_0\d|middle_0\d|ring_0\d|pinky_0\d)_/;
 
 export function between(meshes, bones) {
-  const at = n => bones.findIndex(b => b.n === n), arm = bones.map(b => ARM.test(b.n));
+  const at = n => bones.findIndex(b => b.n === n), arm = bones.map(b => ARM.test(b.n)), sideOf = bones.map(b => ARM.test(b.n) ? (b.n.endsWith('_l') ? 1 : -1) : 0);
   const sides = ['l', 'r'].map(s => ({
     ids: ['upperarm_', 'uparmtw_', 'lowerarm_', 'loarmtw_'].map(n => at(n + s)),
     chains: CHAINS.map(([a, b, j]) => ({ a: at(a + s), b: at(b + s), h: bones[at(j + s)].h })),
@@ -23,11 +23,23 @@ export function between(meshes, bones) {
   let count = bones.length;
   for (const side of sides) for (const c of side.chains) { c.base = count; count += N; }
 
+  const share = new Float32Array(count);
+  for (let i = 0; i < bones.length; i++) share[i] = sideOf[i];
+  for (const [k, side] of sides.entries()) {
+    const sg = k ? -1 : 1;
+    side.chains.forEach((c, ci) => { for (let n = 0; n < N; n++) share[c.base + n] = sg * (ci === 0 ? (n + 1) / (N + 1) : 1); });
+  }
   const girdle = bones.map(b => /^(clavicle|upperarm|uparmtw)_/.test(b.n));
   for (const m of Object.values(meshes)) if (m.ji) {
     m.ji0 = m.ji; m.jw0 = m.jw; m.ji = Uint8Array.from(m.ji); m.jw = Uint8Array.from(m.jw);
     soften(m, girdle);
     reweight(m, sides, arm);
+    m.arm0 = new Float32Array(m.n); m.armS = new Float32Array(m.n);
+    for (let i = 0; i < m.n; i++) {
+      let a0 = 0, a1 = 0;
+      for (let c = 0; c < 4; c++) { a0 += (m.jw0[i * 4 + c] / 255) * sideOf[m.ji0[i * 4 + c]]; a1 += (m.jw[i * 4 + c] / 255) * share[m.ji[i * 4 + c]]; }
+      m.arm0[i] = a0; m.armS[i] = a1;
+    }
   }
   return {
     count, base: (side, chain) => sides[side].chains[chain].base,

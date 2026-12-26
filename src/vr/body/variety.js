@@ -49,7 +49,8 @@ export function resolve(p, team, home) {
   // the frame a player is read by across a floor: a lean guard, a strong wing, a heavy big man
   const [chest, waist, hip, arm, thigh, neck, usual, shoulder] = BUILDS[p.pos] ?? [1, 1, 1, 1, 1, 1, .25, 1];
   const more = (morph.big - usual) * .2 + (seed % 13 - 6) / 200 - (morph.lean - .3) * .04;
-  morph.build = { chest: chest + more, wide: (chest + more) * shoulder, waist: waist + more * 1.3, hip: hip + more * .8, arm: arm + more, fore: 1 + (arm - 1) * .8 + more, thigh: thigh + more * .8, calf: 1 + (thigh - 1) * .7 + more * .5, neck: neck + more, delt: .1 };
+  const ch = clamp(chest + more, .84, 1.26), wa = clamp(waist + more * 1.3, .82, 1.30), hi = clamp(hip + more * .8, .86, 1.24), ar = clamp(arm + more, .84, 1.22);
+  morph.build = { chest: ch, wide: clamp(ch * shoulder, .84, 1.28), waist: wa, hip: hi, arm: ar, fore: clamp(1 + (ar - 1) * .8, .86, 1.18), thigh: clamp(thigh + more * .8, .85, 1.26), calf: clamp(1 + (thigh - 1) * .7 + more * .5, .86, 1.20), neck: clamp(neck + more, .86, 1.24), delt: .1 };
   const age = L.age ?? clamp(Math.round(20 + (face.f_age || 0) * 18 + R() * 9), 19, 42);
   // A league player wears a photographed head of their own skin group and about their age, its bones drawn a quarter
   // of the way towards a second one: fourteen photographs, eighty different faces.

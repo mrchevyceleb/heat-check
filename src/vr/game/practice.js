@@ -269,7 +269,7 @@ function attacker(p, o) {
 const DRILL = {
   free(p) {
     let run = 0;
-    const tips = ['', 'Squeeze and the ball comes back to you', 'To dribble, push it down and let go'];
+    const tips = ['', 'Squeeze to call the ball back. Swing open hands to dribble & cross over', 'To shoot: squeeze to gather, push UP at the rim and release at the top'];
     p.rack = true;
     p.say(`Shoot from anywhere\n${p.seat.howToShoot}`);
     return {

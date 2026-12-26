@@ -254,6 +254,53 @@ console.log('--- running on the stick (the rig carries you across the floor)');
  ok('a soft ball that would drop on them, short of the ring, is theirs',kind(at(5.2,40),mate(HX-2,.3))=='lob',kind(at(5.2,40),mate(HX-2,.3)));
  ok('a lob to a team mate under the rim stays theirs',kind(flat,mate(HX-.6,.5))=='lob',kind(flat,mate(HX-.6,.5)))}
 
+// ---------------------------------------------------------------- Quest 3 playtest scenarios: relaxed shots, open-hand shoot/dribble, back-and-forth crossover, auto-catch
+console.log('--- Quest playtest scenarios: relaxed shots, open-hand flow, left<->right dribble, auto-catch');
+{const pro={noise:quiet,tuning:TUNE.pro},rk={noise:quiet,tuning:TUNE.rookie};
+ // 1) relaxed Quest arm speed (2.2-3.0 m/s) from FT and 3PT, uncalibrated: must read as 'shot', go UP, and reach the rim
+ {const rows=[];for(const[name,x,v]of[['FT soft',HX-4.3,2.3],['FT medium',HX-4.3,3.0],['3PT soft',HX-7.4,2.5],['3PT medium',HX-7.4,3.2]]){
+   const m={name,dur:1.5,release:.9,stand:[x,0],start(){},pose(t,c,F){F.head.p.set(x,1.7,0);const[L,R]=F.hands;
+    const u=Math.min(1,Math.max(0,(t-.6)/.3));orient(R.q,.7,.7,0,0,-1,0);
+    // push up and forward at ~48 deg, peaking at hand speed `v` m/s, release at top
+    const dist=v*.3/1.57,ang=.85;R.p.set(x+.25+Math.cos(ang)*dist*(1-Math.cos(Math.PI/2*u)),1.32+Math.sin(ang)*dist*(1-Math.cos(Math.PI/2*u)),.16);
+    R.grip=R.trig=t<.92?1:0;orient(L.q,1,0,0,0,-1,0);L.p.set(x+.1,1.1,-.3);L.grip=L.trig=0}};
+   const W=world(m,pro);W.run(1.5);const r=W.releases[0];rows.push({name,k:r?.kind,arc:r?r.arc*57.3:0,d:r?.depth??-9})}
+  ok('relaxed Quest shots (2.3-3.2 m/s) shoot up and reach the rim',rows.every(x=>x.k=='shot'&&x.arc>38&&Math.abs(x.d)<.85),rows.map(x=>`${x.name}: ${x.k} ${x.arc.toFixed(0)}° depth ${(x.d*100).toFixed(0)}cm`).join(' | '))}
+ // 2) open-hand (no buttons) upward push shoots cleanly
+ {const x=HX-4.3,m={name:'openShot',dur:1.6,release:.95,stand:[x,0],start(){},pose(t,c,F){F.head.p.set(x,1.7,0);const[L,R]=F.hands;
+   const u=Math.min(1,Math.max(0,(t-.55)/.26)),s=u<.5?2*u*u:1-2*(1-u)*(1-u);orient(R.q,.7,.7,0,0,-1,0);
+   R.p.set(x+.25+.28*s,1.3+.42*s,.14);R.grip=R.trig=0;orient(L.q,1,0,0,0,-1,0);L.p.set(x+.1,1.0,-.3);L.grip=L.trig=0}};
+  const W=world(m,pro);W.run(1.6);const r=W.releases[0];
+  ok('open-hand upward push shoots without holding any button',r?.kind=='shot'&&r.arc*57.3>38&&Math.abs(r.depth)<.85,r?`${r.kind} ${(r.arc*57.3).toFixed(0)}° depth ${(r.depth*100).toFixed(0)}cm`:'no release')}
+ // 3) open-hand stick run automatically starts dribbling (preserving ball ownership via onRelease) and survives sprinting arm swings
+ {let n=0,dribRel=0;const m={name:'runDrib',dur:4.5,release:9,stand:[0,0],start(){},pose(t,c,F){
+   if(t>.4){const dt=1/72;c.rig.position.x+=3.2*dt;c.rig.updateMatrixWorld(true)}
+   F.head.p.set(0,1.7,0);const[L,R]=F.hands,sw=Math.sin(t*7);
+   orient(R.q,1,0,0,0,-1,0);R.p.set(.25+.18*sw,1.08+.26*sw,.25);R.grip=R.trig=0;
+   orient(L.q,1,0,0,0,-1,0);L.p.set(.25-.18*sw,1.08-.26*sw,-.25);L.grip=L.trig=0}};
+  const W=world(m,pro);const prevRel=W.hb.onRelease;W.hb.onRelease=r=>{if(r.kind=='dribble')dribRel++;prevRel?.(r)};
+  W.ball.on('floor',()=>{if(W.hb.state=='dribble')n++});W.run(4.5);
+  ok('open-hand stick run auto-dribbles, notifies ownership and survives arm swings',W.hb.state=='dribble'&&n>=5&&dribRel==1,`${n} bounces, rel ${dribRel}, state ${W.hb.state}`)}
+ // 4) back-and-forth left <-> right hand switching (no buttons held)
+ {let switches=0,last=1,bounces=0;const m={name:'backForth',dur:6,release:9,stand:[2,0],start(){},pose(t,c,F){F.head.p.set(2,1.7,0);const[L,R]=F.hands;
+   let rz=.26,ry=1.0,lz=-.26,ly=1.0;
+   if(t>=.4&&t<.65)ry=1.0-.25*Math.sin((t-.4)/.25*Math.PI);
+   if(t>=1.15&&t<1.5){const u=(t-1.15)/.35;rz=.26-.34*Math.sin(u*Math.PI);ry=1.0-.24*Math.sin(u*Math.PI)}
+   if(t>=2.55&&t<2.9){const u=(t-2.55)/.35;lz=-.26+.34*Math.sin(u*Math.PI);ly=1.0-.24*Math.sin(u*Math.PI)}
+   if(t>=3.95&&t<4.3){const u=(t-3.95)/.35;rz=.26-.34*Math.sin(u*Math.PI);ry=1.0-.24*Math.sin(u*Math.PI)}
+   orient(R.q,1,0,0,0,-1,0);R.p.set(2.3,ry,rz);R.grip=R.trig=0;
+   orient(L.q,1,0,0,0,-1,0);L.p.set(2.3,ly,lz);L.grip=L.trig=0}};
+  const W=world(m,pro);W.ball.on('floor',()=>{if(W.hb.state=='dribble')bounces++});
+  W.run(5.5,()=>{if(W.hb.state=='dribble'&&W.hb.hand!==last){switches++;last=W.hb.hand}return false});
+  ok('back-and-forth left<->right crossover works with no buttons',switches>=3&&bounces>=6&&W.hb.state=='dribble',`switches ${switches}, bounces ${bounces}, hand ${W.hb.hand}`)}
+ // 5) auto-catch catches slow loose balls / rebounds / edge-on passes without holding buttons when Catch Assist is on, not on sim
+ {const testAuto=(tuning,vx,vy,ori)=>{const m={name:'auto',dur:1.2,release:9,stand:[4,0],empty:true,start(){},pose(t,c,F){F.head.p.set(4,1.7,0);const[L,R]=F.hands;
+    orient(R.q,...ori);R.p.set(4.35,1.25,.14);R.grip=R.trig=0;orient(L.q,1,0,0,0,-1,0);L.p.set(4.35,1.25,-.14);L.grip=L.trig=0}};
+   const W=world(m,{noise:quiet,tuning});W.ball.free([vx,vy,0],0,[0,0,0]);W.ball.s.x=4.35+Math.abs(vx)*.5;W.ball.s.y=1.25+(vy<0?.8:1.226-.5*vy);W.ball.s.z=.05;
+   W.run(1.1,()=>W.hb.holding);return W.hb.holding};
+  const proSlow=testAuto(TUNE.pro,-1.4,2.45,[1,0,0,0,0,1]),proDrop=testAuto(TUNE.pro,0,-1.8,[0,1,0,0,0,-1]),rkEdge=testAuto(TUNE.rookie,-5,2.45,[0,1,0,0,0,1]),simOff=testAuto(TUNE.sim,-1.4,2.45,[0,1,0,0,0,1]);
+  ok('auto-catch catches slow balls, rebounds and edge-on passes (off on sim)',proSlow&&proDrop&&rkEdge&&!simOff,`proSlow ${proSlow}, proDrop ${proDrop}, rkEdge ${rkEdge}, simOff ${simOff}`)}}
+
 // ---------------------------------------------------------------- cost
 {const m=SHOTS.freethrow,W=world(m,{tuning:TUNE.rookie,err:{speed:.04,yaw:.03,pitch:0,release:0},noise:quiet});let worst=0,sum=0,n=0;const step=W.hb.step.bind(W.hb);
  W.hb.step=dt=>{const a=performance.now();step(dt);const d=performance.now()-a;worst=Math.max(worst,d);sum+=d;n++};W.run(m.dur);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {FEEL} from './haptics.js';
 
 const V=()=>new THREE.Vector3(),Q=()=>new THREE.Quaternion(),clamp=(x,a,b)=>x<a?a:x>b?b:x;
-const N=32;                              // samples kept per hand, ~0.4 s
+const N=40;                              // samples kept per hand, ~0.55 s
 const vA=V(),vB=V(),vC=V(),vD=V(),qA=Q(),qB=Q(),mA=new THREE.Matrix4();
 const pts=Array.from({length:N},V),der=Array.from({length:N},V),spd=new Float32Array(N),tim=new Float64Array(N),idx=new Int16Array(N);
 // wrist, then five a finger; the thumb has no intermediate, so its distal fills two places
@@ -64,7 +64,8 @@ export class Hand{
   for(let i=0;i<n;i++){Hand.slope(Math.max(0,i-2),Math.min(n-1,i+2),der[i]);spd[i]=der[i].length();if(tim[i]>=now-back&&(k<0||spd[i]>spd[k]))k=i}
   const last=Hand.slope(Math.max(0,n-4),n-1,vB),v=out.v;out.speed=last.length();out.peak=spd[k];
   let far=0,end=0;if(back>.14&&der[k].y>-.3*spd[k])for(let i=k+1;i<n;i++){end=vA.subVectors(pts[i],pts[k]).dot(der[k])/spd[k];far=Math.max(far,end)}
-  const stopped=now-tim[k]>.085&&out.speed<.4*spd[k]&&!(far>.02&&end>.6*far);let when=now;
+  const pulledBack=last.y<-.45||far>.06&&end<.25*far;
+  const stopped=now-tim[k]>.085&&out.speed<.4*spd[k]&&(back<=.14||der[k].y<=-.3*spd[k]||pulledBack);let when=now;
   if(stopped){v.copy(last);out.at.copy(pts[n-1]);k=n-1}
   else{v.copy(der[k]);out.at.copy(pts[k]);when=tim[k];
    let i0=k,i1=k;while(i0>0&&tim[k]-tim[i0-1]<=.085)i0--;while(i1<n-1&&tim[i1+1]-tim[k]<=.07)i1++;

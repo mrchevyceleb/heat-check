@@ -58,12 +58,12 @@ const hoop = (p, x, y) => {
   for (let i = 0; i < 5; i++) p.rect(x - 34 + i * 16, y + 8, 3, 42, C.mute, { z: .001, skew: (i - 2) * -.14 });
 };
 const CARDS = [
-  { name: 'DRIBBLE', lines: ['Push the ball down and let go. It comes back up to your hand.', 'Squeeze trigger or grip, or close your fist, to pick it up.'], art(p) {
+  { name: 'DRIBBLE', lines: ['Push down or run with open hands—no button needed. Bring your other hand in or sweep across to switch hands.', 'Squeeze trigger or grip to gather the ball for a shot or pass.'], art(p) {
     floor(p);
     moving(p, 'dh', 370, 190, (t, a) => { a.dy = -Math.max(0, Math.sin(t * 7)) * .024; }, () => hand(p, 370, 190, 100));
     moving(p, 'db', 370, 320, (t, a) => { a.dy = Math.abs(Math.cos(t * 3.5)) * .072; }, () => ball(p, 370, 320, 62));
   } },
-  { name: 'SHOOT', lines: ['Hold the trigger, lift the ball, push it at the rim and let go at the top.', 'No luck? Hold B until you feel a tap, then let go.'], art(p) {
+  { name: 'SHOOT', lines: ['Lift the ball, push UP at the rim and release Trigger or Grip at the top (or flick up open-handed).', 'Quick fallback: hold B until you feel a tap, then let go.'], art(p) {
     floor(p); hoop(p, 604, 210);
     hand(p, 136, 306, 92);
     moving(p, 'sb', 164, 274, (t, a) => { const u = Math.min(1, (t * .6) % 1.3); a.dx = u * .44; a.dy = Math.sin(u * Math.PI) * .09 + u * .064 - Math.max(0, (t * .6) % 1.3 - 1) * .3; }, () => ball(p, 164, 274, 54));

@@ -5,9 +5,9 @@ import { clamp, lerp } from '../../math.js';
 const S = (key, label, group, min, max, step, def, hint) => ({ key, label, group, min, max, step, def, hint });
 export const SLIDERS = [
   S('aShot', 'Shot assist', 'assist', 0, 1, .05, .6, 'Bends your release toward the rim, within a small cone. 0 is pure physics.'),
-  S('aDribble', 'Dribble assist', 'assist', 0, 1, .05, .6, 'The ball finds your palm on the way back up.'),
+  S('aDribble', 'Dribble assist', 'assist', 0, 1, .05, .6, 'Keeps the ball under your moving hands and lets you switch hands freely.'),
   S('aPass', 'Pass assist', 'assist', 0, 1, .05, .55, 'Steers your passes toward the team mate you meant.'),
-  S('aCatch', 'Catch assist', 'assist', 0, 1, .05, .65, 'Catches passes and boards that are nearly in your hands.'),
+  S('aCatch', 'Catch assist', 'assist', 0, 1, .05, .65, 'Auto-catches passes, rebounds and loose balls near your hands.'),
   S('aWindow', 'Steal and block window', 'assist', 0, 1, .05, .6, 'Extra timing forgiveness on swipes and swats.'),
   S('fouls', 'Foul strictness', 'assist', 0, 1.5, .1, .7, '0 is street ball, 1 is by the book.'),
   S('cShoot', 'CPU shooting', 'cpu', 0, 100, 1, 40, 'How often their jumpers and free throws drop.'),

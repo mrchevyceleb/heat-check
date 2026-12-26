@@ -374,7 +374,7 @@ export class Seat {
   // ---------------------------------------------------------------- an arm the game has not met
   // Learned from its own free throws, and only those: while the hands listen they help nothing.
   get calibrated() { return this.hands.cal?.src === this.tracker.hand[1].src; }
-  get howToShoot() { return this.tracker.hand[1].src === 'hand' ? 'Grab the ball, push up at the hoop, let go' : 'Hold the trigger, push up at the hoop, let go'; }
+  get howToShoot() { return this.tracker.hand[1].src === 'hand' ? 'Lift, push UP at the hoop and let go at the top' : 'Lift, push UP at the hoop and release Trigger/Grip (or hold B)'; }
 
   learnArm() {
     const {M, hands: hb, learn: c} = this;

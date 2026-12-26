@@ -269,10 +269,16 @@ export class Creator {
     tmp.set(0, 0, -.09 * size).applyQuaternion(bq).add(tn.set(0, eye + Math.sin(this.t * 1.5) * .004, z)).toArray(d.head.p);
     d.vel[2] = dt > 0 ? (z - z0) / dt : 0;
 
-    // ball first, then the hands: the ones on the ball ride it
+    // ball first, then the hands: the ones on the ball ride it; wider/heavier builds hold their hands and ball clear of chest and hips
     const pose = POSE[this.pose], m = lefty && this.pose === 'hip' ? -1 : 1, e = ease(dt, .18);
-    if (pose.ball) tmp.copy(pose.ball).multiplyScalar(size).setX(pose.ball.x * size * m);
-    else tmp.set(.52 * (lefty ? -1 : 1), R_BALL - eye, -.12);
+    const B = fig.g.v?.morph?.build, big = fig.g.v?.morph?.big ?? 0;
+    const bulkX = (B ? Math.max(0, Math.max(B.wide, B.chest, B.waist, B.hip) - 1) * .24 : 0) + Math.max(0, big - .2) * .045;
+    const bulkZ = (B ? Math.max(0, Math.max(B.chest, B.waist) - 1) * .18 : 0) + Math.max(0, big - .2) * .04;
+    if (pose.ball) {
+      tmp.copy(pose.ball).multiplyScalar(size).setX(pose.ball.x * size * m);
+      if (this.pose === 'hip') tmp.x += Math.sign(tmp.x || m) * bulkX * size;
+      if (this.pose === 'chest') tmp.z -= bulkZ * size;
+    } else tmp.set(.52 * (lefty ? -1 : 1), R_BALL - eye, -.12);
     this.local.lerp(tmp, e);
     this.roll += ((Math.sin(this.t * 1.15) > 0 ? 0 : Math.PI) - this.roll) * ease(dt, .3);
     for (const k of [0, 1]) {
@@ -280,8 +286,11 @@ export class Creator {
       tn.copy(want.n).x *= m; tf.copy(want.f).x *= m;
       if (this.pose === 'arms') tn.set(Math.sin(this.roll) * (k ? -1 : 1), Math.cos(this.roll), 0);
       h.n.lerp(tn, e).normalize(); h.f.lerp(tf, e).normalize();
-      if (want.p) tmp.copy(want.p).multiplyScalar(size).setX(want.p.x * size * m);
-      else tmp.copy(this.local).addScaledVector(tn, -(R_BALL + .004)).addScaledVector(tf.addScaledVector(tn, -tf.dot(tn)).normalize(), -.015);
+      if (want.p) {
+        tmp.copy(want.p).multiplyScalar(size).setX(want.p.x * size * m);
+        if (this.pose === 'rest' || this.pose === 'hip') tmp.x += Math.sign(tmp.x) * bulkX * size;
+        else if (this.pose === 'arms') { tmp.x += Math.sign(tmp.x) * bulkX * .6 * size; tmp.z -= bulkZ * size; }
+      } else tmp.copy(this.local).addScaledVector(tn, -(R_BALL + .004)).addScaledVector(tf.addScaledVector(tn, -tf.dot(tn)).normalize(), -.015);
       h.p.lerp(tmp, e);
       tn.copy(h.n).applyQuaternion(bq); tf.copy(h.f).applyQuaternion(bq);
       palm(tn, tf, tq).toArray(out.q);

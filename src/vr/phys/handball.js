@@ -33,9 +33,9 @@ export class HandBall{
   this.miss=this.cal?.miss??HELP.start; // how far off this arm's throws usually are: sizes the shot help
   this.onRelease=this.onCatch=this.onFake=null;
   this.h=[0,1].map(()=>({in:false,keys:0,closed:false,opened:false,squeezed:false,block:0,blocked:false,again:false,left:-9,swiped:0,m:{v:V(),w:V(),at:V(),speed:0,peak:0,lag:0}}));
-  this.off=V();this.at=V();this.pending=null;this.main=1;this.meet=this.top=0;this.flicked=this.caught=-9;this.peak=0;this.lowY=9;this.lowT=0;this.armed=0;this.lastPalm=0;this.floors=0;
+  this.off=V();this.at=V();this.pending=null;this.main=1;this.meet=this.top=0;this.flicked=this.caught=this.crossT=this.crossIntent=-9;this.peak=0;this.lowY=9;this.lowT=0;this.armed=0;this.lastPalm=0;this.floors=0;
   this.r={kind:'',p:V(),v:V(),w:V(),hand:1,quality:{arc:0,spin:{axis:V(),hz:0,back:0},side:0,depth:0,height:0,tempo:0,speed:0,assist:0},cal:null};
-  ball.on('palm',e=>{if(e.hand!=null)this.palmHit(e)});ball.on('floor',()=>{if(this.state=='dribble'&&++this.floors>1)this.end()})}
+  ball.on('palm',e=>{if(e.hand!=null)this.palmHit(e)});ball.on('floor',()=>{if(this.state=='dribble'&&++this.floors>((this.tuning.dribble||0)>=.35?3:1))this.end()})}
  get holding(){return this.state=='held1'||this.state=='held2'}
  get count(){return this.h[0].in+this.h[1].in}
  // where the ball sits in hand i
@@ -65,13 +65,14 @@ export class HandBall{
  hold(dt){const b=this.ball,s=b.s,T=this.tracker.hand,H=this.h,before=this.count;
   tB.set(0,0,-1).applyQuaternion(this.tracker.head.q);
   for(const i of[0,1]){const g=H[i];if(!g.in||!g.opened)continue;
-   // the swing it would leave with: quick, and up or forward?
-   const sp=tD.copy(T[i].motion(SEAT,g.m,this.back).v).sub(this.tracker.rigv).length(),going=sp>2&&(tD.y>.8||(tD.x*tB.x+tD.z*tB.z)/(Math.hypot(tB.x,tB.z)||1)>1.4);
-   if(g.closed&&sp<1.3)continue; // one button let go, no swing: still held by the other
-   // one of two hands letting go is the guide hand (or both are letting go: launch counts both), unless it is the one
-   // doing the throwing: its palm faces the way the ball is going, or it is far quicker than the other. That releases
-   // the ball however hard the other still squeezes
-   const throwing=going&&T[i].n.dot(tD)>.5*sp||i==this.hand&&(this.time-this.flicked<.15||T[i].lv.lengthSq()>4&&T[i].lv.lengthSq()>2.25*T[1-i].lv.lengthSq());
+   // the swing it would leave with: any clear upward or forward push on release counts as a throw
+   const sp=tD.copy(T[i].motion(SEAT,g.m,this.back).v).sub(this.tracker.rigv).length(),fwdSp=(tD.x*tB.x+tD.z*tB.z)/(Math.hypot(tB.x,tB.z)||1);
+   const assist=!!(this.tuning.shot||this.tuning.pass),going=sp>(assist?1.15:2)&&(tD.y>(assist?.5:.8)||fwdSp>(assist?1.0:1.4));
+   // holding both trigger and grip: letting go of either during an upward/forward swing releases the shot immediately
+   if(g.closed&&!going&&sp<1.3)continue;
+   // two hands: guide hand stepping off the side detaches cleanly so the shooting hand finishes its flick;
+   // the pushing/main shooting hand letting go during a swing launches even if the off hand stays shut
+   const throwing=going&&(T[i].n.dot(tD)>.5*sp||assist&&i==this.main)||i==this.hand&&(this.time-this.flicked<.15||T[i].lv.lengthSq()>4&&T[i].lv.lengthSq()>2.25*T[1-i].lv.lengthSq());
    if(this.count>1&&H[1-i].closed&&!this.pending&&!throwing){if(g.closed)continue;g.in=false;g.left=this.time;this.block(i,.2);this.ball.hands[i].ghost=.001;this.hand=this.main=1-i;this.state='held1'}
    else this.trigger(i)}
   if(!this.pending){
@@ -98,11 +99,17 @@ export class HandBall{
   // the reach that met the ball is not a throw: nothing leaves on its own until those hands have come to rest
   if(this.time-this.caught<.3){if(speed>1.2){this.peak=0;return}this.caught=-9}
   const closed=H[0].in&&H[0].closed||H[1].in&&H[1].closed,head=this.tracker.head;
+  // open hand with dribble assist: push down or start running with the stick and it flows straight into a dribble with no buttons
+  const canDrib=(this.tuning.dribble||0)>=.35&&!this.owner?.vr?.ref?.dribbled&&(!this.owner?.vr?.M||this.owner.vr.M.phase=='live');
+  if(!closed&&canDrib&&s.y<head.p.y-.22&&tC.y<.35){
+   const rigSp=Math.hypot(this.tracker.rigv.x,this.tracker.rigv.z);
+   if(tC.y<-.55||rigSp>1.2&&this.time-this.caught>.35&&s.y<head.p.y-.28){this.startDribble(this.hand,Math.min(tC.y,-1.8));return}}
   tB.set(0,0,-1).applyQuaternion(head.q);const ahead=(tC.x*tB.x+tC.z*tB.z)/(Math.hypot(tB.x,tB.z)||1),flex=-t.w.dot(t.r);
-  if(flex>7&&speed>1.8&&(tC.y>.8||ahead>1.4))this.flicked=this.time;
-  const flick=this.time-this.flicked<.15;
-  // open hand: the snap itself, or the push that leaves it. Still gripping: only once the snap is over, so the arm is not cut short
-  if(closed?flick&&speed<this.peak*.7:flick&&speed>1.8||this.peak>(tC.y<-1?1.6:2.4)&&speed<this.peak*.72&&ahead>-.3)this.trigger(this.hand)}
+  const shotHelp=(this.tuning.shot||0)>0,flickMin=closed?7:shotHelp?4.5:7;
+  if(flex>flickMin&&speed>(closed?1.8:shotHelp?1.35:1.8)&&(tC.y>(closed?.8:shotHelp?.5:.8)||ahead>(closed?1.4:shotHelp?1.1:1.4)&&(!closed||s.y>head.p.y-.35)))this.flicked=this.time;
+  const flick=this.time-this.flicked<.15,upThrow=shotHelp&&(tC.y>.35||s.y>head.p.y-.35);
+  // open hand: wrist snap or upward/forward push leaves cleanly. Still gripping: only after a clear high wrist snap finishes
+  if(closed?flick&&speed<this.peak*.7:flick&&speed>(shotHelp?1.3:1.8)||this.peak>(tC.y<-1?1.5:upThrow?1.55:2.2)&&speed<this.peak*.75&&ahead>-.35)this.trigger(this.hand)}
  trigger(i){if(this.pending)return;this.hand=i;const s=this.ball.s;this.pending={t:this.time,best:tD.set(s.vx,s.vy,s.vz).sub(this.tracker.rigv).length()}}
  // up past the eyes and back down without letting go
  fakes(vy){const y=this.ball.s.y,eye=this.tracker.head.p.y;if(y>eye-.22&&vy>1)this.armed=this.time;
@@ -110,7 +117,7 @@ export class HandBall{
 
  // ---------------------------------------------------------------- letting go
  // people let go at the top, after the arm has stopped: with help the swing that got it there still counts
- get back(){return .14+clamp(this.time-this.caught-.14,0,.2*Math.min(1,(this.tuning.shot||0)*2.5))}
+ get back(){return .14+clamp(this.time-this.caught-.14,0,.26*Math.min(1,(this.tuning.shot||0)*2.5))}
  launch(){const T=this.tracker.hand,v=tA.set(0,0,0),w=tB.set(0,0,0),at=this.at.set(0,0,0);let sum=0,late=0;const back=this.back;
   // two hands: the one doing the work counts for most
   for(const i of[0,1]){const g=this.h[i];if(!(g.in||this.time-g.left<.025)||!T[i].on||T[i].count<3)continue;const m=T[i].motion(SEAT,g.m,back),k=tD.copy(m.v).sub(this.tracker.rigv).lengthSq()**2+1e-6;v.addScaledVector(m.v,k);w.addScaledVector(m.w,k);sum+=k;
@@ -139,7 +146,7 @@ export class HandBall{
   r.raw=u; // your own throw, before any help
   const helped=measured&&!this.calib&&!r.cal,weight=clamp((this.tuning.shot||0)*1.4,0,.95);
   if(helped&&weight&&kind=='shot'){const L=this.lean.src==t.src?this.lean:this.lean={src:t.src,x:0,n:0},x=settle(p,u,w,side,weight,L.x);
-   if(x)u=x.v;if(x&&Math.abs(x.off)<.6){L.n=Math.min(L.n+1,6);L.x+=(x.off-L.x)/(L.n+.5);keep(L,LEAN)}}
+   if(x)u=x.v;if(x&&Math.abs(x.off)<1.3){L.n=Math.min(L.n+1,6);L.x=clamp(L.x+(x.off-L.x)/(L.n+.5),-.5,1.1);keep(L,LEAN)}}
   // coaching numbers describe the throw once its power is settled, before the aim gets any help
   q.arc=Math.atan2(u[1],Math.hypot(u[0],u[2]));q.speed=Math.hypot(u[0],u[1],u[2]);q.height=p[1];q.tempo=this.time-this.lowT;
   q.spin.hz=Math.hypot(w[0],w[1],w[2])/(Math.PI*2);q.spin.axis.set(w[0],w[1],w[2]).normalize();q.spin.back=(w[2]*u[0]-w[0]*u[2])/(Math.hypot(u[0],u[2])||1)/(Math.PI*2);
@@ -170,16 +177,17 @@ export class HandBall{
  reset(){for(const i of[0,1]){this.h[i].in=false;this.block(i,.3)}this.pending=null;this.state='free';this.peak=0;if(this.ball.grip===this)this.ball.grip=null}
  end(){this.state='free';this.ball.dribbling=false}
 
- classify(p,v,fwd,side,mate,gain=1){const speed=v.length(),flat=Math.hypot(v.x,v.z),el=Math.atan2(v.y,flat),eye=this.tracker.head.p.y,{dribble,pass}=this.tuning;
+ classify(p,v,fwd,side,mate,gain=1){const speed=v.length(),flat=Math.hypot(v.x,v.z),el=Math.atan2(v.y,flat),eye=this.tracker.head.p.y,{dribble,pass,shot}=this.tuning;
   // with help any push down is a dribble, and so is just letting go of it at your waist, unless you have used yours up
-  if(dribble&&(v.y<-.6&&el<-.4||speed<1.5&&flat<1.2&&v.y<.5&&p[1]<eye-.35&&!this.owner?.vr?.ref?.dribbled))return'dribble';
-  if(speed<(pass?1.2:1.5))return'drop';if(el<-.62)return'dribble';
+  if(dribble&&(v.y<-.45&&el<-.3||speed<1.4&&flat<1.1&&v.y<.45&&p[1]<eye-.35&&!this.owner?.vr?.ref?.dribbled))return'dribble';
+  if(speed<(shot||pass?1.15:1.5))return'drop';if(el<-.62)return'dribble';
   // under the rim a layup is a soft toss nearly straight up: whatever little sideways drift it has points nowhere
-  const dx=side*HX-p[0],dz=-p[2],d=Math.hypot(dx,dz),under=d<1.6&&el>.9;
-  // a flat push at the ring from over your eyes is a shot too, unless you are looking at somebody
-  if(el>(this.tuning.shot&&p[1]>eye&&!(mate&&mate.look<.3)?.25:.5)&&speed>(under?1.8:2.5)&&d<11.5&&p[1]>this.tracker.head.p.y-.6&&(under||angle(v.x,v.z,dx,dz)<(d<2.6?1.5:.55))){
+  const dx=side*HX-p[0],dz=-p[2],d=Math.hypot(dx,dz),under=d<1.6&&el>.8;
+  // with shot assist, any deliberate upward push toward the hoop from chest height or above counts as a shot (unless staring at a teammate)
+  const lookMate=!!(mate&&mate.look<.22),shotEl=shot&&!lookMate?.18:.5,shotSp=under?1.4:shot?1.35:2.5,shotCone=d<2.6?1.5:shot?.85:.55;
+  if((el>shotEl||shot&&!lookMate&&v.y>.55&&el>.12)&&speed>shotSp&&d<11.5&&p[1]>eye-.6&&(under||angle(v.x,v.z,dx,dz)<shotCone)){
    // eyes on a teammate: off the ring's line it is a lob to them; in line with it, only a true shooting arc is a shot
-   if(!(mate&&mate.look<.22)||el>.75&&angle(fwd.x,fwd.z,dx,dz)<=mate.look+.12||this.atRing(p,v,side,gain,mate))return'shot'}
+   if(!lookMate||el>.75&&angle(fwd.x,fwd.z,dx,dz)<=mate.look+.12||this.atRing(p,v,side,gain,mate))return'shot'}
   return el>.6?'lob':speed>(pass?1.2:2.2)?'pass':'drop'}
  /* Eyes on a team mate, but the ball left from above the shoulder, straight at the ring from shooting range, and would
     come down at it: that is a flat jumper, and the ring wins. A mate standing under the rim keeps their lob. */
@@ -196,21 +204,32 @@ export class HandBall{
   return[ax*back+sx*k,sy*k,az*back+sz*k]}
 
  // ---------------------------------------------------------------- the ball loose
- reach(dt){const b=this.ball,s=b.s,T=this.tracker.hand,H=this.h,help=this.tuning.catch||0;
-  if(this.state=='dribble'&&(this.time-this.lastPalm>1.7||T.every(t=>Math.hypot(t.p.x-s.x,t.p.z-s.z)>1.7)))this.end();
+ reach(dt){const b=this.ball,s=b.s,T=this.tracker.hand,H=this.h,help=this.tuning.catch||0,headY=this.tracker.head.p.y;
+  if(this.state=='dribble'&&(this.time-this.lastPalm>2.2||T.every(t=>Math.hypot(t.p.x-s.x,t.p.z-s.z)>1.9)))this.end();
   if(b.holder&&b.holder!==this.owner){this.swipe();return}
   for(const i of[0,1]){const t=T[i],g=H[i];if(!t.on)continue;this.pocket(i,tA);const d=tA.distanceTo(tB.set(s.x,s.y,s.z)),near=this.passing(t,tA,dt);
    if(g.blocked){g.again||=g.squeezed;if(this.time<g.block||!g.again&&(d<.28||this.time<g.block+.4||this.state=='dribble'))continue;g.blocked=false} // a fist that stays shut may dribble
-   // assisted hands close by themselves on a ball flying in on the palm side
-   const coming=(s.vx-t.v.x)*(tA.x-s.x)+(s.vy-t.v.y)*(tA.y-s.y)+(s.vz-t.v.z)*(tA.z-s.z)>1.5*d,
-    auto=help>=.6&&this.state!='dribble'&&coming&&tC.copy(tB).sub(t.p).normalize().dot(t.n)>-.35, // edge-on counts: that is how a controller is held up
-    reach=.12+.45*(this.tuning.catchRadius??.2*help);
-   if(help&&this.tuning.dribble&&this.state=='free'&&!g.closed&&this.slapped(t,s)){this.state='dribble';b.dribbling=true;this.push(i,t.v.y-t.rigv.y);b.emit('palm',1,.3,i);return}
+   // squeezing while assisted-dribbling gathers the ball straight into your hand so you can shoot on the spot
+   if(this.state=='dribble'&&this.tuning.dribble&&g.squeezed&&d<.85){this.catch(i);return}
+   // assisted hands auto-catch passes, rebounds and loose balls from any comfortable controller angle (not arms hanging at your sides)
+   const bSp=Math.hypot(s.vx-t.v.x,s.vy-t.v.y,s.vz-t.v.z),relDot=(s.vx-t.v.x)*(tA.x-s.x)+(s.vy-t.v.y)*(tA.y-s.y)+(s.vz-t.v.z)*(tA.z-s.z);
+   const reach=.14+.52*(this.tuning.catchRadius??.22*help),coming=relDot>.25*d||bSp<3.5&&d<reach*1.35;
+   const angleOk=help>=.4||tC.copy(tB).sub(t.p).normalize().dot(t.n)>-.45;
+   const auto=help>=.25&&this.state!='dribble'&&coming&&angleOk;
+   if(help&&this.tuning.dribble&&this.state=='free'&&!g.closed&&this.slapped(t,s)){this.startDribble(i,t.v.y-t.rigv.y);b.emit('palm',1,.3,i);return}
    if(!g.closed&&!auto)continue;
-   if(near<reach||this.meet&&i==this.hand){this.catch(i);return} // or a dribble waiting at this hand, whichever way the palm is turned
-   if(d<reach+.3&&help){const k=help*(1-(d-reach)/.3)*55*dt,c=help*(1-(d-reach)/.3)*7*dt;s.vx+=(tA.x-s.x)*k-(s.vx-t.v.x)*c;s.vy+=(tA.y-s.y)*k-(s.vy-t.v.y)*c;s.vz+=(tA.z-s.z)*k-(s.vz-t.v.z)*c}}
-  // two palms either side of it make a catch with no button
-  if(T[0].on&&T[1].on&&!H[0].blocked&&!H[1].blocked){const gap=BR+.045+.05*help;
+   if(near<reach||this.state=='dribble'&&this.meet&&i==this.hand){this.catch(i);return}
+   const mag=reach+.32+.12*help;
+   if(d<mag&&help){const f=1-(d-reach)/(mag-reach),k=help*f*62*dt,c=help*f*8*dt;s.vx+=(tA.x-s.x)*k-(s.vx-t.v.x)*c;s.vy+=(tA.y-s.y)*k-(s.vy-t.v.y)*c;s.vz+=(tA.z-s.z)*k-(s.vz-t.v.z)*c}}
+  // two-hand front-pocket auto-catch (or two-hand gather out of a dribble), plus manual two-palm clamp
+  if(T[0].on&&T[1].on&&!H[0].blocked&&!H[1].blocked){
+   const raised=T[0].p.y>headY-.85||T[1].p.y>headY-.85,hDist=T[0].p.distanceTo(T[1].p);
+   if(help>=.35&&raised&&hDist<.75){
+    tA.copy(T[0].p).add(T[1].p).multiplyScalar(.5);const midNear=this.passing(T[0],tA,dt),rMid=.16+.16*help;
+    if(this.state!='dribble'&&midNear<rMid&&Math.hypot(s.vx,s.vy,s.vz)<14+4*help){this.catch(0,1);return}
+    const chestGather=(H[0].closed||H[1].closed||s.y>headY-.48&&T[0].p.y>headY-.48&&T[1].p.y>headY-.48)&&hDist<.42&&midNear<.22&&this.time>this.crossT;
+    if(this.state=='dribble'&&chestGather){this.catch(0,1);return}}
+   const gap=BR+.045+.05*help;
    const k=clamp(-((s.x-(T[0].p.x+T[1].p.x)/2)*s.vx+(s.y-(T[0].p.y+T[1].p.y)/2)*s.vy+(s.z-(T[0].p.z+T[1].p.z)/2)*s.vz)/(s.vx*s.vx+s.vy*s.vy+s.vz*s.vz||1),0,dt);
    tA.set(s.x+s.vx*k,s.y+s.vy*k,s.z+s.vz*k).sub(T[0].p);const a=tA.length();tB.set(s.x+s.vx*k,s.y+s.vy*k,s.z+s.vz*k).sub(T[1].p);const c=tB.length();
    if(a<gap&&c<gap&&tA.normalize().dot(T[0].n)>.6&&tB.normalize().dot(T[1].n)>.6&&tA.dot(tB)<.35&&Math.hypot(s.vx,s.vy,s.vz)<9+4*help)this.catch(0,1)}}
@@ -234,28 +253,60 @@ export class HandBall{
   if(this.h[i].closed&&!this.h[i].blocked&&!b.holder){this.catch(i);return}
   if(t.n.y<-.35&&s.y<t.p.y&&s.vy<.3&&(t.v.y<-.3||this.state=='dribble')){this.state='dribble';b.dribbling=true;this.hand=i;this.comeBack(t)}
   else if(this.state=='dribble'&&s.vy>.6)this.end()}
- /* With help (any tuning.dribble but 0) the ball always comes back up to your hand and waits under it for the push,
-    whichever way a controller has your palm turned. Your pumps set the beat and how hard, a sideways one is a crossover,
-    and a hand that is not there when it comes up loses it. */
- pump(dt){const b=this.ball,s=b.s,T=this.tracker.hand,t=T[this.hand],up=t.v.y-t.rigv.y;
-  const under=out=>out.copy(t.n).multiplyScalar(.6).setY(out.y-1).normalize().multiplyScalar(BR+.004).add(t.p);
+ // start an assisted dribble right from the hand (no button needed); notify Seat when transitioning from a held ball so ownership stays intact
+ startDribble(i,up){const b=this.ball,s=b.s,wasHeld=this.holding;if(wasHeld)this.letGo();b.free([s.vx,s.vy,s.vz],0,[0,0,0]);
+  this.state='dribble';b.dribbling=true;this.floors=0;this.meet=0;this.hand=i;this.lastPalm=this.time;this.push(i,up);
+  if(wasHeld){const r=this.r;r.kind='dribble';r.p.set(s.x,s.y,s.z);r.v.set(s.vx,s.vy,s.vz);r.w.set(0,0,0);r.hand=i;this.onRelease?.(r)}}
+ // where hand i meets a dribble: under the palm, clamped to a natural bounce height so swinging arms while running never kills the bounce
+ dribbleSpot(i,out){const t=this.tracker.hand[i],ey=this.tracker.head.p.y;
+  out.copy(t.n).multiplyScalar(.55).setY(out.y-1).normalize().multiplyScalar(BR+.004).add(t.p);
+  if((this.tuning.dribble||0)>=.35)out.y=clamp(out.y,ey-.98,ey-.28);
+  return out}
+ /* With help (any tuning.dribble but 0) the ball bounces smoothly into your stride, lets you swing your arms freely while
+    running, and switches hands whenever you sweep across or bring your other hand in to take the bounce. */
+ pump(dt){const b=this.ball,s=b.s,T=this.tracker.hand,i=this.hand,o=1-i,t=T[i],other=T[o],up=t.v.y-t.rigv.y,oUp=other.on?other.v.y-other.rigv.y:0;
+  const help=this.tuning.dribble||0,rad=.35+2.6*(this.tuning.dribbleRadius??.18*help);
+  // remember a downward/level inward sweep even if it starts while the ball is still rising, never an upward recovery pull-back
+  if(other.on&&t.on&&up<.15&&this.time>this.crossT){const x=t.v.x-t.rigv.x,z=t.v.z-t.rigv.z,ax=other.p.x-t.p.x,az=other.p.z-t.p.z,ad=Math.hypot(ax,az)||1;
+   if((x*ax+z*az)/ad>Math.max(.55,.65*Math.hypot(x,z)))this.crossIntent=this.time}
   if(this.meet){this.meet+=dt;this.top=Math.max(this.top,t.p.y);
-   if(!t.on||up<-.45||this.meet>(up>.15?.4:.2)){this.push(this.hand,up);return}
-   under(tA);this.off.multiplyScalar(Math.exp(-dt*22));s.x=tA.x+this.off.x;s.y=tA.y+this.off.y;s.z=tA.z+this.off.z;s.vx=t.v.x;s.vy=t.v.y;s.vz=t.v.z;b.driven=true;return}
-  b.drive(dt);if(!this.floors||this.state!='dribble')return;
-  // on its way up: home in on the palm, there by the time it is as high
-  under(tA);const h=tA.y-s.y,q=s.vy*s.vy-2*G*h,left=Math.max(.03,q>0?(s.vy-Math.sqrt(q))/G:s.vy/G),k=1-Math.exp(-dt*16);
-  s.vx+=(t.rigv.x+(tA.x-s.x)/left-s.vx)*k;s.vz+=(t.rigv.z+(tA.z-s.z)/left-s.vz)*k;
-  if((s.vy<.4||h<.02)&&Math.hypot(tA.x-s.x,tA.z-s.z)<.3+2.5*(this.tuning.dribbleRadius??.18*this.tuning.dribble)&&s.y>.35&&h<.6){
-   this.off.set(s.x,s.y,s.z).sub(tA);this.meet=1e-6;this.top=t.p.y;this.lastPalm=this.time;t.feel('slap',.4)}}
- // down off hand i, moving at up (m/s, negative is down): hard enough to come back as high as that hand was
- push(i,up){const s=this.ball.s,T=this.tracker.hand,t=T[i],o=T[1-i],need=pushFor(Math.max(this.meet?this.top:s.y,t.p.y)+.03,s.y),x=t.v.x-t.rigv.x,z=t.v.z-t.rigv.z,ax=o.p.x-t.p.x,az=o.p.z-t.p.z;
-  const cross=o.on&&(x*ax+z*az)/(Math.hypot(ax,az)||1)>Math.max(.8,.75*Math.hypot(x,z)),to=cross?o:t;
+   // other hand sweeping into the ball or pumping down seamlessly takes over the dribble
+   if(other.on&&this.time>this.crossT){const dO=Math.hypot(other.p.x-s.x,other.p.z-s.z);
+    if(dO<.32&&Math.abs(other.p.y-s.y)<.26&&(oUp<-.25||up>.25)){this.crossT=this.time+.55;this.crossIntent=-9;this.hand=o;this.push(o,Math.min(oUp,-1.6));return}}
+   if(!t.on||up<-.38||this.meet>(up>.15?.38:.2)){this.push(i,up);return}
+   this.dribbleSpot(i,tA);this.off.multiplyScalar(Math.exp(-dt*22));s.x=tA.x+this.off.x;s.y=tA.y+this.off.y;s.z=tA.z+this.off.z;s.vx=t.v.x;s.vy=t.v.y;s.vz=t.v.z;b.driven=true;return}
+  b.drive(dt);if(this.state!='dribble')return;
+  if(!this.floors){
+   // keep horizontal travel aligned with the target hand while falling so sprinting stays glued to your stride
+   if(help>=.35&&t.on){this.dribbleSpot(i,tA);const k=1-Math.exp(-dt*8);s.vx+=(t.rigv.x+(tA.x-s.x)*2.4-s.vx)*k;s.vz+=(t.rigv.z+(tA.z-s.z)*2.4-s.vz)*k}
+   return}
+  // bounced off the floor: if it double-bounced while sprinting, re-energize it back up to waist height instead of dropping it
+  if(this.floors>1&&help>=.35&&s.vy<1.8){this.dribbleSpot(i,tA);s.vy=Math.max(s.vy,Math.sqrt(2*G*Math.max(.35,tA.y-s.y))*.95);this.floors=1}
+  // on its way up: let the OTHER hand claim the bounce if you bring it over or pump it down (never stealing mid-crossover)
+  let tgt=i;
+  if(other.on&&this.time>this.crossT){
+   this.dribbleSpot(i,tA);this.dribbleSpot(o,tB);
+   const dI=Math.hypot(tA.x-s.x,tA.z-s.z),dO=Math.hypot(tB.x-s.x,tB.z-s.z);
+   if(dO<.34&&dO<dI-.08||oUp<-.45&&dO<.48&&dO<dI+.08&&s.y>.4){tgt=o;this.hand=o;this.crossT=this.time+.55;this.crossIntent=-9}}
+  const th=T[tgt];this.dribbleSpot(tgt,tA);
+  const h=tA.y-s.y,q=s.vy*s.vy-2*G*h,left=Math.max(.03,q>0?(s.vy-Math.sqrt(q))/G:Math.max(.04,s.vy/G)),k=1-Math.exp(-dt*18);
+  s.vx+=(th.rigv.x+(tA.x-s.x)/left-s.vx)*k;s.vz+=(th.rigv.z+(tA.z-s.z)/left-s.vz)*k;
+  if((s.vy<.55||h<.04)&&Math.hypot(tA.x-s.x,tA.z-s.z)<rad&&s.y>.3&&(h<.85||help>=.35)){
+   this.off.set(s.x,s.y,s.z).sub(tA);this.meet=1e-6;this.top=tA.y;this.lastPalm=this.time;this.crossT=Math.min(this.crossT,this.time+.12);th.feel('slap',.4)}}
+ // down off hand i, moving at up (m/s, negative is down): sweep toward the other hand or pump the other hand to switch sides
+ push(i,up){const s=this.ball.s,T=this.tracker.hand,t=T[i],o=T[1-i],ey=this.tracker.head.p.y;
+  const topY=clamp(Math.max(this.meet?this.top:s.y,t.p.y)+.03,ey-.95,ey-.25),need=Math.max(2.2,pushFor(topY,s.y));
+  const x=t.v.x-t.rigv.x,z=t.v.z-t.rigv.z,ax=o.p.x-t.p.x,az=o.p.z-t.p.z,ad=Math.hypot(ax,az)||1;
+  const inward=(x*ax+z*az)/ad,hSp=Math.hypot(x,z);
+  const oUp=o.on?o.v.y-o.rigv.y:0,oReady=o.on&&o.p.y<ey-.22&&oUp<-.45&&Math.hypot(o.p.x-s.x,o.p.z-s.z)<.68;
+  const cross=o.on&&this.time>this.crossT&&(inward>Math.max(.38,.48*hSp)||this.time-this.crossIntent<.38||oReady),to=cross?o:t;
+  if(cross)this.crossT=this.time+.55;
+  this.crossIntent=-9;
   s.vy=-clamp(-up*1.3,need,need*1.5);const air=Math.max(0,s.y-BR)/-s.vy+.35;
-  s.vx=t.rigv.x+clamp((to.p.x-s.x)/air,-3,3);s.vz=t.rigv.z+clamp((to.p.z-s.z)/air,-3,3);s.wx=s.wy=s.wz=0;
+  s.vx=t.rigv.x+clamp((to.p.x-s.x)/air,-3.5,3.5);s.vz=t.rigv.z+clamp((to.p.z-s.z)/air,-3.5,3.5);s.wx=s.wy=s.wz=0;
   this.hand=cross?1-i:i;this.meet=this.floors=0;this.lastPalm=this.time;t.feel('slap',clamp(-up/3,.3,1))}
  // a hand coming down on a loose ball that is right under it
- slapped(t,s){return t.v.y-t.rigv.y<-.5&&s.y<1.3&&s.vy<2&&t.p.y>s.y&&t.p.y-s.y<BR+.14&&Math.hypot(t.p.x-s.x,t.p.z-s.z)<.2&&Math.hypot(s.vx-t.v.x,s.vz-t.v.z)<4}
+ slapped(t,s){return t.v.y-t.rigv.y<-.4&&s.y<1.35&&s.vy<2.2&&t.p.y>s.y-.04&&t.p.y-s.y<BR+.2&&Math.hypot(t.p.x-s.x,t.p.z-s.z)<.28&&Math.hypot(s.vx-t.v.x,s.vz-t.v.z)<4.5}
  /* No help: the push alone, topped up by a share of the help and nudged so the bounce returns to a hand. */
  comeBack(t){const help=this.tuning.dribble||0,s=this.ball.s;if(!help||t.v.y>-.35)return;
   const need=pushFor(t.p.y,s.y);

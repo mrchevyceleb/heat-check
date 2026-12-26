@@ -116,12 +116,12 @@ export class VrAthlete {
     this.pelvis = A.man.bones.findIndex(b => b.n === 'pelvis'); this.at = new THREE.Vector3();
     this.arms = ['l', 'r'].map(s => {
       const id = n => A.man.bones.findIndex(b => b.n === n + s), chain = new RegExp(`^(upperarm|uparmtw|lowerarm|loarmtw|hand|thumb_0\\d|index_0\\d|middle_0\\d|ring_0\\d|pinky_0\\d)_${s}$`);
-      return { side: s === 'l' ? 1 : -1, shoulder: id('upperarm_'), tips: ['hand_', 'thumb_03_', 'index_03_', 'middle_03_', 'ring_03_', 'pinky_03_'].map(id), bones: A.man.bones.flatMap((b, i) => chain.test(b.n) ? [i] : []) };
+      return { side: s === 'l' ? 1 : -1, shoulder: id('upperarm_'), tips: ['lowerarm_', 'hand_', 'thumb_03_', 'index_03_', 'middle_03_', 'ring_03_', 'pinky_03_'].map(id), bones: A.man.bones.flatMap((b, i) => chain.test(b.n) ? [i] : []) };
     });
-    // what the shorts cover, as capsules from one joint towards another: across the hips and down each thigh
+    // torso, hips and thighs as capsules, so bigger builds' elbows and hands never sink into the jersey or shorts
     const joint = n => A.man.bones.findIndex(b => b.n === n);
-    this.shorted = [['thigh_l', 'thigh_r', 1, .13], ['thigh_l', 'calf_l', .75, .095], ['thigh_r', 'calf_r', .75, .095]]
-      .map(([a, b, to, r]) => ({ a: joint(a), b: joint(b), to, r, A: new THREE.Vector3(), B: new THREE.Vector3() }));
+    this.shorted = [['pelvis', 'spine_03', 1, .165, 'torso'], ['thigh_l', 'thigh_r', 1, .135, 'hip'], ['thigh_l', 'calf_l', .75, .10, 'thigh'], ['thigh_r', 'calf_r', .75, .10, 'thigh']]
+      .map(([a, b, to, r, part]) => ({ a: joint(a), b: joint(b), to, r, part, A: new THREE.Vector3(), B: new THREE.Vector3() }));
     this.legs = { pelvis: joint('pelvis'), legs: [[joint('thigh_l'), joint('calf_l')], [joint('thigh_r'), joint('calf_r')]] };
     this.hems = ['l', 'r'].map(s => [joint('shb_' + s), joint('thigh_' + s), joint('calf_' + s)]);
     this.trouser = ['l', 'r'].flatMap(s => ['shf_', 'shb_', 'sho_', 'shi_'].map(n => [joint(n + s), joint('thigh_' + s)]));
@@ -405,10 +405,12 @@ export class VrAthlete {
     this.ctx.batch.changed(this);
   }
 
-  // The clips were made for a leaner body. Where fingers have sunk into the hips or a thigh and would come out through
-  // the shorts, that arm swings out and forward from the shoulder, far enough to clear them.
+  // The clips were made for a leaner body. Where an elbow or fingers have sunk into a bigger torso, hips or thigh,
+  // that arm swings out and forward from the shoulder, far enough to clear them.
   unsink() {
     const M = this.mat, p = this.pelvis * 16, bones = this.assets.man.bones, size = Math.hypot(M[p], M[p + 1], M[p + 2]);
+    const B = this.v.morph.build, big = this.v.morph.big ?? 0;
+    const scaleFor = { torso: Math.max(B.chest, B.waist) + big * .15, hip: Math.max(B.hip, B.waist) + big * .1, thigh: B.thigh + big * .08 };
     const at = (i, out) => { const o = i * 16, h = bones[i].h; return out.set(M[o] * h[0] + M[o + 4] * h[1] + M[o + 8] * h[2] + M[o + 12], M[o + 1] * h[0] + M[o + 5] * h[1] + M[o + 9] * h[2] + M[o + 13], M[o + 2] * h[0] + M[o + 6] * h[1] + M[o + 10] * h[2] + M[o + 14]); };
     for (const c of this.shorted) { at(c.a, c.A); at(c.b, c.B).lerp(c.A, 1 - c.to).sub(c.A); }
     for (const arm of this.arms) {
@@ -418,7 +420,7 @@ export class VrAthlete {
         at(i, PT);
         for (const c of this.shorted) {
           const t = Math.max(0, Math.min(1, HAND.copy(PT).sub(c.A).dot(c.B) / c.B.lengthSq()));
-          const off = HAND.copy(PT).sub(c.A).addScaledVector(c.B, -t), r = c.r * size * this.v.morph.build.thigh, far = off.length();
+          const off = HAND.copy(PT).sub(c.A).addScaledVector(c.B, -t), r = (c.r * scaleFor[c.part] + (i === arm.tips[0] ? .04 * B.arm : .02)) * size, far = off.length();
           if (far >= r) continue;
           const lead = off.dot(OUT), clear = Math.sqrt(lead * lead + r * r - far * far) - lead;
           const s = Math.min(clear, 4 * (r - far));          // never a jump where a finger only grazes
@@ -427,7 +429,10 @@ export class VrAthlete {
       }
       if (!push) continue;
       const reach = TIP.sub(at(arm.shoulder, SH)), length = reach.length();
-      TURN.makeRotationAxis(reach.cross(OUT).normalize(), push / length).setPosition(HAND.copy(SH).sub(PT.copy(SH).applyMatrix4(TURN)));
+      if (length < .05) continue;
+      const axis = reach.cross(OUT);
+      if (axis.lengthSq() < 1e-6) continue;
+      TURN.makeRotationAxis(axis.normalize(), Math.min(.75, push / length)).setPosition(HAND.copy(SH).sub(PT.copy(SH).applyMatrix4(TURN)));
       for (const b of arm.bones) BONE.fromArray(M, b * 16).premultiply(TURN).toArray(M, b * 16);
     }
   }
