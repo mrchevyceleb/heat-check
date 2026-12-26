@@ -299,7 +299,40 @@ console.log('--- Quest playtest scenarios: relaxed shots, open-hand flow, left<-
    const W=world(m,{noise:quiet,tuning});W.ball.free([vx,vy,0],0,[0,0,0]);W.ball.s.x=4.35+Math.abs(vx)*.5;W.ball.s.y=1.25+(vy<0?.8:1.226-.5*vy);W.ball.s.z=.05;
    W.run(1.1,()=>W.hb.holding);return W.hb.holding};
   const proSlow=testAuto(TUNE.pro,-1.4,2.45,[1,0,0,0,0,1]),proDrop=testAuto(TUNE.pro,0,-1.8,[0,1,0,0,0,-1]),rkEdge=testAuto(TUNE.rookie,-5,2.45,[0,1,0,0,0,1]),simOff=testAuto(TUNE.sim,-1.4,2.45,[0,1,0,0,0,1]);
-  ok('auto-catch catches slow balls, rebounds and edge-on passes (off on sim)',proSlow&&proDrop&&rkEdge&&!simOff,`proSlow ${proSlow}, proDrop ${proDrop}, rkEdge ${rkEdge}, simOff ${simOff}`)}}
+  ok('auto-catch catches slow balls, rebounds and edge-on passes (off on sim)',proSlow&&proDrop&&rkEdge&&!simOff,`proSlow ${proSlow}, proDrop ${proDrop}, rkEdge ${rkEdge}, simOff ${simOff}`)}
+ // 6) instant analog release: lifting off a full grip releases on peak-drop (< 0.80) on the exact frame, with zero re-squeeze chatter
+ {const m={name:'analogDrop',dur:1.2,release:.5,stand:[4,0],start(){},pose(t,c,F){F.head.p.set(4,1.7,0);const[L,R]=F.hands;
+    orient(R.q,1,0,0,0,-1,0);R.p.set(4.35,1.02,.24);
+    // realistic Quest 3 analog lever spring return over 90 ms (1.0 -> 0.0)
+    const v=t<.5?1:Math.max(0,1-(t-.5)/.09);R.grip=R.trig=v;
+    orient(L.q,1,0,0,0,-1,0);L.p.set(4.1,.9,-.28);L.grip=L.trig=0}};
+  const W=world(m,pro);let firstRel=null,squeezesAfter=0;
+  W.run(1.1,()=>{if(W.releases.length&&firstRel==null)firstRel=W.t-.5;if(firstRel!=null&&W.hb.h[1].squeezed)squeezesAfter++;return false});
+  ok('analog lever release fires promptly on finger lift with no chatter',firstRel!=null&&firstRel<.035&&squeezesAfter==0&&W.hb.state=='dribble',`delay ${firstRel!=null?(firstRel*1000).toFixed(0)+' ms':'never'}, chatter ${squeezesAfter}, state ${W.hb.state}`)}
+ // 7) quick short-flick back-and-forth crossovers do not stick in meet
+ {let switches=0,last=1,bounces=0;const m={name:'quickCross',dur:4.2,release:9,stand:[2,0],start(){},pose(t,c,F){F.head.p.set(2,1.7,0);const[L,R]=F.hands;
+    let rz=.24,ry=.98,lz=-.24,ly=.98;
+    if(t>=.3&&t<.5)ry=.98-.22*Math.sin((t-.3)/.2*Math.PI);
+    // rapid 15 cm sideways flicks every ~0.75 s (R->L->R->L->R)
+    for(const[t0,hand]of[[.95,1],[1.7,0],[2.45,1],[3.2,0]])if(t>=t0&&t<t0+.22){const u=(t-t0)/.22,s=Math.sin(u*Math.PI);if(hand)rz=.24-.16*s;else lz=-.24+.16*s}
+    orient(R.q,1,0,0,0,-1,0);R.p.set(2.32,ry,rz);R.grip=R.trig=0;
+    orient(L.q,1,0,0,0,-1,0);L.p.set(2.32,ly,lz);L.grip=L.trig=0}};
+  const W=world(m,pro);W.ball.on('floor',()=>{if(W.hb.state=='dribble')bounces++});
+  W.run(4.1,()=>{if(W.hb.state=='dribble'&&W.hb.hand!==last){switches++;last=W.hb.hand}return false});
+  ok('quick short-flick crossovers switch reliably without sticking',switches>=4&&bounces>=5&&W.hb.state=='dribble',`switches ${switches}, bounces ${bounces}, hand ${W.hb.hand}`)}
+ // 8) close-range layups keep a natural arc (not 70°+ moonballs) and go in cleanly off the glass or rim
+ {const spots=[['right block',HX-1.25,.85],['left block',HX-1.25,-.85],['front close',HX-1.55,.35]],rows=[];
+  for(const[label,x,z]of spots)for(const[tn,o]of[['pro',pro],['rookie',rk]]){
+   const dx=HX-x,dz=-z,d=Math.hypot(dx,dz),ux=dx/d,uz=dz/d;
+   const m={name:`lay_${label}`,dur:1.5,release:.82,stand:[x-.4,z],start(){},pose(t,c,F){F.head.p.set(x-.2,1.7,z);const[L,R]=F.hands;
+     const u=Math.min(1,Math.max(0,(t-.52)/.3)),s=1-Math.cos(Math.PI/2*u);orient(R.q,ux,.8,uz,0,1,0);
+     // natural scoop layup ~50 deg at 3.2 m/s toward hoop/glass
+     R.p.set(x-.15+ux*.28*s,2.05+.36*s,z+uz*.28*s);R.grip=R.trig=t<.84?1:0;
+     orient(L.q,1,0,0,0,-1,0);L.p.set(x-.3,1.2,z-.25);L.grip=L.trig=0}};
+   const a=attempt(m,o),deg=a.release?a.release.arc*57.3:0;
+   rows.push({label,tn,made:a.made,deg,kind:a.release?.kind})}
+  const madeN=rows.filter(r=>r.made).length,arcsOk=rows.every(r=>r.kind=='shot'&&r.deg>42&&r.deg<67);
+  ok('close-range layups keep natural arc (<67°) and score cleanly',arcsOk&&madeN>=5,`${madeN}/${rows.length} made | `+rows.map(r=>`${r.label}(${r.tn}): ${r.made?'IN':'MISS'} ${r.deg.toFixed(0)}°`).join(', '))}}
 
 // ---------------------------------------------------------------- cost
 {const m=SHOTS.freethrow,W=world(m,{tuning:TUNE.rookie,err:{speed:.04,yaw:.03,pitch:0,release:0},noise:quiet});let worst=0,sum=0,n=0;const step=W.hb.step.bind(W.hb);

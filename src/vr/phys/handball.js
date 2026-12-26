@@ -9,7 +9,7 @@ import {frame,threw} from './throwlog.js';
 
 const clamp=(x,a,b)=>x<a?a:x>b?b:x,V=()=>new THREE.Vector3(),angle=(ax,az,bx,bz)=>Math.abs(Math.atan2(ax*bz-az*bx,ax*bx+az*bz));
 const SEAT=new THREE.Vector3(0,-(BR+.004),-.015); // ball centre in a palm, in the palm's frame
-const GRIP={controller:[.6,.35],hand:[.2,.1]};   // [closes above, opens below]
+const GRIP={controller:[.55,.52],hand:[.2,.1]};   // [closes above, opens below]; controller peak-drop opens early on finger lift
 const tA=V(),tB=V(),tC=V(),tD=V(),STILL=V(),probe={};
 // the throwing scale this player calibrated, kept like every other hcvr_ setting (no storage in node or private windows)
 const CAL='hcvr_throw',LEAN='hcvr_lean',saved=(key=CAL)=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}},keep=(c,key=CAL)=>{try{localStorage.setItem(key,JSON.stringify(c))}catch{}};
@@ -32,7 +32,7 @@ export class HandBall{
   this.lean=saved(LEAN)||{}; // {src,x,n}: how short (+) or long this arm still throws on that scale, learnt from every shot
   this.miss=this.cal?.miss??HELP.start; // how far off this arm's throws usually are: sizes the shot help
   this.onRelease=this.onCatch=this.onFake=null;
-  this.h=[0,1].map(()=>({in:false,keys:0,closed:false,opened:false,squeezed:false,block:0,blocked:false,again:false,left:-9,swiped:0,m:{v:V(),w:V(),at:V(),speed:0,peak:0,lag:0}}));
+  this.h=[0,1].map(()=>({in:false,keys:0,pk:[0,0],lo:[0,0],closed:false,opened:false,squeezed:false,block:0,blocked:false,again:false,left:-9,swiped:0,m:{v:V(),w:V(),at:V(),speed:0,peak:0,lag:0}}));
   this.off=V();this.at=V();this.pending=null;this.main=1;this.meet=this.top=0;this.flicked=this.caught=this.crossT=this.crossIntent=-9;this.peak=0;this.lowY=9;this.lowT=0;this.armed=0;this.lastPalm=0;this.floors=0;
   this.r={kind:'',p:V(),v:V(),w:V(),hand:1,quality:{arc:0,spin:{axis:V(),hz:0,back:0},side:0,depth:0,height:0,tempo:0,speed:0,assist:0},cal:null};
   ball.on('palm',e=>{if(e.hand!=null)this.palmHit(e)});ball.on('floor',()=>{if(this.state=='dribble'&&++this.floors>((this.tuning.dribble||0)>=.35?3:1))this.end()})}
@@ -42,10 +42,13 @@ export class HandBall{
  pocket(i,out){const t=this.tracker.hand[i];return out.copy(SEAT).applyQuaternion(t.q).add(t.p)}
 
  step(dt){this.time+=dt;const b=this.ball,T=this.tracker.hand;if(live!=this)knobs(this);
-  // a controller holds with the grip, the trigger or both: pressing either is a squeeze, letting go of either is letting go
-  for(const i of[0,1]){const t=T[i],g=this.h[i],lim=GRIP[t.src],was=g.keys,on=(x,bit)=>x>lim[was&bit?1:0]?bit:0;
+  // a controller holds with the grip, the trigger or both: pressing either is a squeeze, lifting a finger releases immediately via peak-drop
+  for(const i of[0,1]){const t=T[i],g=this.h[i],lim=GRIP[t.src],was=g.keys;
    if(!t.on||t.lost>0){g.opened=g.squeezed=false;continue} // a dropped frame never opens a hand
-   g.keys=t.src=='hand'?on(t.curl,1):on(t.grip,1)|on(t.trig,2);g.closed=g.keys>0;g.opened=(was&~g.keys)>0;g.squeezed=(g.keys&~was)>0}
+   const key=(x,bit,j)=>{if(was&bit){g.pk[j]=Math.max(g.pk[j],x);if(x>Math.max(lim[1],g.pk[j]-.2))return bit;g.pk[j]=0;g.lo[j]=x>.42?x:0;return 0}
+    if(g.lo[j]){g.lo[j]=Math.min(g.lo[j],x);if(x<.42)g.lo[j]=0;else if(x>Math.max(lim[0],g.lo[j]+.16)){g.lo[j]=0;g.pk[j]=x;return bit}return 0}
+    if(x>lim[0]){g.pk[j]=x;return bit}return 0};
+   g.keys=t.src=='hand'?(t.curl>lim[was&1?1:0]?1:0):key(t.grip,1,0)|key(t.trig,2,1);g.closed=g.keys>0;g.opened=(was&~g.keys)>0;g.squeezed=(g.keys&~was)>0}
   // the match gave the ball to someone else, or something else threw it
   if(this.holding&&(b.grip!==this||b.holder&&b.holder!==this.owner))this.reset();
   if(this.state=='dribble'&&!b.dribbling)this.state='free';
@@ -93,8 +96,9 @@ export class HandBall{
   const speed=tC.length();this.peak=Math.max(this.peak*Math.exp(-dt*5),speed);
   if(s.y<this.lowY||this.time-this.lowT>1.2){this.lowY=s.y;this.lowT=this.time}
   this.fakes(tC.y);
-  if(this.pending){const P=this.pending; // follow the hand while it is still speeding up, so an early finger does not rob the throw
-   if(speed>P.best*1.015&&this.time-P.t<.05)P.best=speed;else this.launch();return}
+  if(this.pending){const P=this.pending; // launch immediately on drops/dribbles/finished swings; only wait 1-2 frames if still blasting upward
+   if(P.best<0){if(speed>1.8&&tC.y>.4&&speed>this.peak*.98)P.best=speed;else this.launch();return}
+   if(speed>P.best*1.06&&this.time-P.t<.024)P.best=speed;else this.launch();return}
   if(!t.on||t.lost>0)return;
   // the reach that met the ball is not a throw: nothing leaves on its own until those hands have come to rest
   if(this.time-this.caught<.3){if(speed>1.2){this.peak=0;return}this.caught=-9}
@@ -110,7 +114,7 @@ export class HandBall{
   const flick=this.time-this.flicked<.15,upThrow=shotHelp&&(tC.y>.35||s.y>head.p.y-.35);
   // open hand: wrist snap or upward/forward push leaves cleanly. Still gripping: only after a clear high wrist snap finishes
   if(closed?flick&&speed<this.peak*.7:flick&&speed>(shotHelp?1.3:1.8)||this.peak>(tC.y<-1?1.5:upThrow?1.55:2.2)&&speed<this.peak*.75&&ahead>-.35)this.trigger(this.hand)}
- trigger(i){if(this.pending)return;this.hand=i;const s=this.ball.s;this.pending={t:this.time,best:tD.set(s.vx,s.vy,s.vz).sub(this.tracker.rigv).length()}}
+ trigger(i){if(this.pending)return;this.hand=i;this.pending={t:this.time,best:-1}}
  // up past the eyes and back down without letting go
  fakes(vy){const y=this.ball.s.y,eye=this.tracker.head.p.y;if(y>eye-.22&&vy>1)this.armed=this.time;
   else if(this.armed&&y<eye-.4&&this.time-this.armed<1){this.armed=0;this.onFake?.()}}
@@ -146,7 +150,7 @@ export class HandBall{
   r.raw=u; // your own throw, before any help
   const helped=measured&&!this.calib&&!r.cal,weight=clamp((this.tuning.shot||0)*1.4,0,.95);
   if(helped&&weight&&kind=='shot'){const L=this.lean.src==t.src?this.lean:this.lean={src:t.src,x:0,n:0},x=settle(p,u,w,side,weight,L.x);
-   if(x)u=x.v;if(x&&Math.abs(x.off)<1.3){L.n=Math.min(L.n+1,6);L.x=clamp(L.x+(x.off-L.x)/(L.n+.5),-.5,1.1);keep(L,LEAN)}}
+   if(x)u=x.v;if(x&&Math.abs(x.off)<1.3&&Math.hypot(side*HX-p[0],p[2])>2.6){L.n=Math.min(L.n+1,6);L.x=clamp(L.x+(x.off-L.x)/(L.n+.5),-.5,1.1);keep(L,LEAN)}}
   // coaching numbers describe the throw once its power is settled, before the aim gets any help
   q.arc=Math.atan2(u[1],Math.hypot(u[0],u[2]));q.speed=Math.hypot(u[0],u[1],u[2]);q.height=p[1];q.tempo=this.time-this.lowT;
   q.spin.hz=Math.hypot(w[0],w[1],w[2])/(Math.PI*2);q.spin.axis.set(w[0],w[1],w[2]).normalize();q.spin.back=(w[2]*u[0]-w[0]*u[2])/(Math.hypot(u[0],u[2])||1)/(Math.PI*2);
@@ -266,14 +270,18 @@ export class HandBall{
     running, and switches hands whenever you sweep across or bring your other hand in to take the bounce. */
  pump(dt){const b=this.ball,s=b.s,T=this.tracker.hand,i=this.hand,o=1-i,t=T[i],other=T[o],up=t.v.y-t.rigv.y,oUp=other.on?other.v.y-other.rigv.y:0;
   const help=this.tuning.dribble||0,rad=.35+2.6*(this.tuning.dribbleRadius??.18*help);
-  // remember a downward/level inward sweep even if it starts while the ball is still rising, never an upward recovery pull-back
-  if(other.on&&t.on&&up<.15&&this.time>this.crossT){const x=t.v.x-t.rigv.x,z=t.v.z-t.rigv.z,ax=other.p.x-t.p.x,az=other.p.z-t.p.z,ad=Math.hypot(ax,az)||1;
-   if((x*ax+z*az)/ad>Math.max(.55,.65*Math.hypot(x,z)))this.crossIntent=this.time}
+  const x=t.v.x-t.rigv.x,z=t.v.z-t.rigv.z,ax=other.p.x-t.p.x,az=other.p.z-t.p.z,ad=Math.hypot(ax,az)||1;
+  const inward=other.on&&t.on?(x*ax+z*az)/ad:0,hSp=Math.hypot(x,z);
+  const flick=other.on&&t.on&&up<.28&&this.time>this.crossT&&inward>Math.max(.38,.5*hSp);
+  // remember a downward/level inward flick even if it starts while the ball is still rising, never an upward recovery pull-back
+  if(flick)this.crossIntent=this.time;
   if(this.meet){this.meet+=dt;this.top=Math.max(this.top,t.p.y);
    // other hand sweeping into the ball or pumping down seamlessly takes over the dribble
    if(other.on&&this.time>this.crossT){const dO=Math.hypot(other.p.x-s.x,other.p.z-s.z);
     if(dO<.32&&Math.abs(other.p.y-s.y)<.26&&(oUp<-.25||up>.25)){this.crossT=this.time+.55;this.crossIntent=-9;this.hand=o;this.push(o,Math.min(oUp,-1.6));return}}
-   if(!t.on||up<-.38||this.meet>(up>.15?.38:.2)){this.push(i,up);return}
+   // release immediately on a sideways crossover flick or downward push instead of staying glued in meet
+   if(flick||this.time>this.crossT&&this.time-this.crossIntent<.25){this.push(i,Math.min(up,-1.8));return}
+   if(!t.on||up<-.38||this.meet>(up>.2?.24:.12)){this.push(i,up);return}
    this.dribbleSpot(i,tA);this.off.multiplyScalar(Math.exp(-dt*22));s.x=tA.x+this.off.x;s.y=tA.y+this.off.y;s.z=tA.z+this.off.z;s.vx=t.v.x;s.vy=t.v.y;s.vz=t.v.z;b.driven=true;return}
   b.drive(dt);if(this.state!='dribble')return;
   if(!this.floors){
@@ -292,14 +300,14 @@ export class HandBall{
   const h=tA.y-s.y,q=s.vy*s.vy-2*G*h,left=Math.max(.03,q>0?(s.vy-Math.sqrt(q))/G:Math.max(.04,s.vy/G)),k=1-Math.exp(-dt*18);
   s.vx+=(th.rigv.x+(tA.x-s.x)/left-s.vx)*k;s.vz+=(th.rigv.z+(tA.z-s.z)/left-s.vz)*k;
   if((s.vy<.55||h<.04)&&Math.hypot(tA.x-s.x,tA.z-s.z)<rad&&s.y>.3&&(h<.85||help>=.35)){
-   this.off.set(s.x,s.y,s.z).sub(tA);this.meet=1e-6;this.top=tA.y;this.lastPalm=this.time;this.crossT=Math.min(this.crossT,this.time+.12);th.feel('slap',.4)}}
+   this.off.set(s.x,s.y,s.z).sub(tA);this.meet=1e-6;this.top=tA.y;this.lastPalm=this.time;this.crossT=Math.min(this.crossT,this.time+.03);th.feel('slap',.4)}}
  // down off hand i, moving at up (m/s, negative is down): sweep toward the other hand or pump the other hand to switch sides
  push(i,up){const s=this.ball.s,T=this.tracker.hand,t=T[i],o=T[1-i],ey=this.tracker.head.p.y;
   const topY=clamp(Math.max(this.meet?this.top:s.y,t.p.y)+.03,ey-.95,ey-.25),need=Math.max(2.2,pushFor(topY,s.y));
   const x=t.v.x-t.rigv.x,z=t.v.z-t.rigv.z,ax=o.p.x-t.p.x,az=o.p.z-t.p.z,ad=Math.hypot(ax,az)||1;
   const inward=(x*ax+z*az)/ad,hSp=Math.hypot(x,z);
   const oUp=o.on?o.v.y-o.rigv.y:0,oReady=o.on&&o.p.y<ey-.22&&oUp<-.45&&Math.hypot(o.p.x-s.x,o.p.z-s.z)<.68;
-  const cross=o.on&&this.time>this.crossT&&(inward>Math.max(.38,.48*hSp)||this.time-this.crossIntent<.38||oReady),to=cross?o:t;
+  const cross=o.on&&this.time>this.crossT&&(up<.35&&inward>Math.max(.32,.45*hSp)||this.time-this.crossIntent<.35||oReady),to=cross?o:t;
   if(cross)this.crossT=this.time+.55;
   this.crossIntent=-9;
   s.vy=-clamp(-up*1.3,need,need*1.5);const air=Math.max(0,s.y-BR)/-s.vy+.35;

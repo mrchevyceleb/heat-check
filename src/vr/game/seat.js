@@ -27,7 +27,7 @@ export class Seat {
     this.eye = h.body.rig.head[h.body.rig.ix.head][1] * h.sc + .08;
     this.subs = {}; this.ref = new R.Referee(); this.job = {key: '', text: '', spot: null, mark: null};
     this.targets = [0, 1, 2, 3].map(() => ({x: 0, y: 0, z: 0, vx: 0, vz: 0})); this.list = [];
-    this.vx = this.vz = this.goX = this.goZ = this.jumpY = this.jumpV = this.pump = this.hang = this.wait = this.chase = 0;
+    this.vx = this.vz = this.goX = this.goZ = this.jumpY = this.jumpV = this.pump = this.hang = this.wait = this.chase = this.dunkRim = 0;
     this.low = this.lowButton = this.had = this.over = this.told = this.hinting = false;
     this.swipeAt = this.reachAt = this.signalAt = this.regiveAt = this.cueAt = this.bumpAt = this.raisedAt = 0;
     this.calledAt = -9;
@@ -159,7 +159,7 @@ export class Seat {
     const {M, tracker: T, cur: h, hands: hb} = this;
     const fresh = T.t !== this.tt; this.tt = T.t;       // the match may tick twice on one tracked frame
     this.minutes();
-    if (!this.remote) this.bendRims();
+    if (!this.remote) this.bendRims(dt);
     if (h.sits) return this.watch(dt, fresh);
     if (!this.remote) {
       if (fresh) this.buttons();
@@ -282,12 +282,14 @@ export class Seat {
   }
 
   jump(effort = 1) {
-    const h = this.cur;
+    const h = this.cur, hb = this.hands;
     if (this.jumpY > 0 || this.jumpV > 0 || this.M.frozen) return;
+    // pressing A near the rim while dribbling gathers straight into a dunk takeoff
+    if (hb.state === 'dribble' && h.rim < 3.8 && this.M.ball.holder === h) this.gather();
     let rise = lerp(.28, .75, sat((h.r.vrt - 30) / 69)) * effort;
-    // with the ball by the rim, a dunker gets up far enough to put it through
-    if (this.hands.holding && h.rim < 3.2 && h.r.dnk > 45)
-      rise = Math.max(rise, Math.min(RIM_Y + .22 - this.eyes(eyeA).y - .55, lerp(.35, 1.15, sat((h.r.dnk - 40) / 55))));
+    // with the ball by the rim, get up cleanly above the iron so you can actually slam it through
+    if (hb.holding && h.rim < 3.6 && h.r.dnk > 35)
+      rise = Math.max(rise, Math.min(RIM_Y + .38 - this.eyes(eyeA).y - .42, lerp(.55, 1.25, sat((h.r.dnk - 35) / 55))));
     this.jumpV = Math.sqrt(2 * G * rise);
     this.takeoff = {x: h.x, z: h.z};
     this.emit('jump', rise);
@@ -308,13 +310,14 @@ export class Seat {
 
   // The iron bends under whoever is on it and springs back. Your real hands cannot follow it down, so it dips less
   // for you. A friend has no grip to read here: airborne with a hand on the iron.
-  bendRims() {
+  bendRims(dt = 0) {
+    if (this.dunkRim > 0) this.dunkRim = Math.max(0, this.dunkRim - dt);
     const arena = this.app.stage?.arena;
     if (!arena?.hang) return;
     let plus = 0, minus = 0;
     for (const h of this.M.all) {
       const u = h.vr, hands = u?.tracker.hand;
-      const on = h === this.cur ? (this.hang ? .35 : 0) : u?.remote ? (h.y > .15 && (u.atIron(hands[0]) || u.atIron(hands[1])) ? 1 : 0)
+      const on = h === this.cur ? (this.hang ? .35 : this.dunkRim > 0 ? .65 : 0) : u?.remote ? (h.y > .15 && (u.atIron(hands[0]) || u.atIron(hands[1])) ? 1 : 0)
         : h.act?.type === 'dunk' && h.act.stage === 2 ? 1 : 0;
       if (h.side > 0) plus = Math.max(plus, on); else minus = Math.max(minus, on);
     }
@@ -483,6 +486,17 @@ export class Seat {
   released(r) {
     const {M, cur: h} = this, b = M.ball;
     if (!this.had) return;
+    // slamming or letting go right at/above the rim counts as a dunk even if the downward push read as a dribble
+    const overRim = M.phase === 'live' && r.p.y > RIM_Y - .15 && Math.hypot(r.p.x - h.side * HX, r.p.z) < .55 && (this.jumpY > .12 || r.p.y > RIM_Y);
+    if (overRim && r.v.y < .9) {
+      this.had = this.over = false; this.ref.reset();
+      if (h.act?.virtual) { h.act.done = true; h.act.doneAt = h.act.t; }
+      this.hands.end();
+      const s = b.s; s.x = h.side * HX + (s.x - h.side * HX) * .25; s.z *= .25; s.y = RIM_Y + .04; s.vx *= .15; s.vz *= .15; s.vy = Math.min(s.vy, -5.5);
+      this.dunkRim = .35; this.tracker.hand[r.hand]?.feel('rim', 1);
+      R.dunk(M, h, false, clamp(Math.abs(r.v.y) / 6 + .25, .25, .6));
+      return;
+    }
     if (r.kind === 'dribble') { b.holder = h; return; }
     this.had = false; this.ref.reset();
     if (h.act?.virtual) { h.act.done = true; h.act.doneAt = h.act.t; }
@@ -493,7 +507,7 @@ export class Seat {
     if (!inb) {
       const flight = ft ? R.forecast(r) : R.atBasket(r);
       if (flight) {
-        if (!ft && flight.made && r.p.y > RIM_Y - .05 && Math.hypot(r.p.x - h.side * HX, r.p.z) < .45) R.dunk(M, h, false, .15);
+        if (!ft && flight.made && overRim) { this.dunkRim = .35; this.tracker.hand[r.hand]?.feel('rim', 1); R.dunk(M, h, false, .3); }
         else R.shot(M, h, r, flight, {feet: this.jumpY > .05 && this.takeoff ? this.takeoff : h, strict: this.tuning.travel ?? 1, ft});
         return;
       }
@@ -526,16 +540,19 @@ export class Seat {
   rim() {
     const {M, cur: h, hands: hb} = this, s = M.ball.s, hx = h.side * HX, d = Math.hypot(s.x - hx, s.z);
     if (!hb.holding || M.ball.holder !== h || M.phase !== 'live') { this.over = false; return; }
-    if (this.over && s.y <= RIM_Y + .06 && d < RIM_R) {
-      const two = hb.state === 'held2', power = clamp(Math.abs(s.vy) / 8 + h.r.dnk / 400, 0, .6);
-      s.x += (hx - s.x) * .6; s.z *= .4; s.y = RIM_Y + .03; s.vy = Math.min(s.vy, -4); s.vx *= .2; s.vz *= .2;
-      this.had = this.over = false; this.ref.reset();
+    const slam = this.over && (s.y <= RIM_Y + .1 && this.ballV.y < -.4 || s.y <= RIM_Y + .02) && d < RIM_R + .24
+      || this.jumpY > .12 && s.y > RIM_Y - .08 && s.y < RIM_Y + .28 && d < RIM_R + .18 && this.ballV.y < -1.1;
+    if (slam) {
+      const two = hb.state === 'held2', power = clamp(Math.abs(this.ballV.y) / 7 + h.r.dnk / 350, .15, .65);
+      s.x += (hx - s.x) * .75; s.z *= .25; s.y = RIM_Y + .04; s.vy = Math.min(s.vy, -5.5); s.vx *= .15; s.vz *= .15;
+      this.had = this.over = false; this.ref.reset(); this.dunkRim = .35;
       hb.drop();
       R.dunk(M, h, two, power);
       this.tracker.hand[hb.hand].feel('rim', 1);
+      if (two) this.tracker.hand[1 - hb.hand].feel('rim', 1);
       return;
     }
-    this.over = s.y > RIM_Y + .06 && d < RIM_R - .03;
+    this.over = s.y > RIM_Y - .02 && d < RIM_R + .28;
   }
 
   // ---------------------------------------------------------------- the referee

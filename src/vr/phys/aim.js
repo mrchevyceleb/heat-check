@@ -12,7 +12,7 @@ export function landing(p,v,w){const s=probe;s.x=p[0];s.y=p[1];s.z=p[2];s.vx=v[0
 
 // speed and heading that swish it, keeping the shooter's own arc as far as that arc can work
 export function solveSwish(p,v,w,side){const dx=side*HX-p[0],dz=-p[2],d=Math.hypot(dx,dz)||1e-3,close=d<1.6;
- const arc=clamp(Math.atan2(v[1],Math.hypot(v[0],v[2])),close?1:.76,close?1.36:1.15);
+ const arc=clamp(Math.atan2(v[1],Math.hypot(v[0],v[2])),close?.82:.76,close?1.22:1.15);
  for(const bump of[0,.07,-.07,.15]){const th=arc+bump,c=Math.cos(th),sn=Math.sin(th),q=d*Math.tan(th)-(RIM_Y-p[1]);
   let sp=q>.02?Math.sqrt(G*d*d/(2*c*c*q)):4,yaw=Math.atan2(dz,dx),ps=0,pe=0,found=false;const u=[0,0,0];
   for(let i=0;i<12;i++){u[0]=Math.cos(yaw)*c*sp;u[1]=sn*sp;u[2]=Math.sin(yaw)*c*sp;const L=landing(p,u,w);if(!L){sp*=1.07;continue}
@@ -24,10 +24,12 @@ export function solveSwish(p,v,w,side){const dx=side*HX-p[0],dz=-p[2],d=Math.hyp
 
 // off the glass: aim around the mirror image of the ring and keep the ones that drop
 export function solveBank(p,v,w,side){const xb=side*(BBX-BR),mx=2*xb-side*HX,k=(xb-p[0])/(mx-p[0]||1),zb=p[2]*(1-k);
- const th=clamp(Math.atan2(v[1],Math.hypot(v[0],v[2])),.72,1.3),bs=Math.hypot(w[0],w[2])/(Math.PI*2);let best=null,bd=1e9;
- for(const dy of[.24,.32,.4,.5,.62])for(const dz of[0,-.06,.06]){const u=launch(p,[xb,RIM_Y+dy,zb+dz],th,bs);u.length=3;const dist=Math.hypot(u[0]-v[0],u[1]-v[1],u[2]-v[2]);
-  if(dist<bd&&sim(p,u,0,3,w).made){best=u;bd=dist}}
- return best}
+ const th0=clamp(Math.atan2(v[1],Math.hypot(v[0],v[2])),.68,1.22),bs=Math.hypot(w[0],w[2])/(Math.PI*2);let best=null,bd=1e9;
+ for(const th of[th0,clamp(th0+.14,.72,1.18),clamp(th0-.14,.64,1.18)]){
+  for(const dy of[.24,.32,.4,.5,.62])for(const dz of[0,-.06,.06]){const u=launch(p,[xb,RIM_Y+dy,zb+dz],th,bs);u.length=3;const dist=Math.hypot(u[0]-v[0],u[1]-v[1],u[2]-v[2]);
+   if(dist<bd&&sim(p,u,0,3,w).made){best=u;bd=dist}}
+  if(best)return best}
+ return null}
 
 // turn v toward t by at most `cone` radians, and its speed by .6 of that fraction: touch stays the player's job
 export function bend(v,t,cone){const a=len(v)||1,b=len(t)||1,dot=clamp((v[0]*t[0]+v[1]*t[1]+v[2]*t[2])/(a*b),-1,1),ang=Math.acos(dot),f=ang>cone?cone/ang:1,sp=a+clamp(b-a,-.6*cone*a,.6*cone*a);
@@ -49,8 +51,8 @@ export const HELP={
  start:.045,lo:.012,hi:.11};  // the usual miss: before we know the arm, and its limits
 const RATED=.093;             // the tuning's cone over its assist slider, for a shooter rated 93 (sliders.js)
 export function reach(cone,assist,miss,d,contest){if(!(cone>0))return 0;const slider=assist||1;
- return slider/.6*Math.pow(cone/slider/RATED,HELP.rating)*(HELP.base+HELP.arm*miss)
-  *(1-HELP.contest*contest)*clamp(1-HELP.far*(d-4.2),.65,1.15)}
+ const dist=d<3.4?clamp(3.4/Math.max(1,d),1.05,2.6):clamp(1-HELP.far*(d-4.2),.65,1.06);
+ return slider/.6*Math.pow(cone/slider/RATED,HELP.rating)*(HELP.base+HELP.arm*miss)*(1-HELP.contest*contest)*dist}
 // the usual miss after one more throw: a running median, deaf to the odd wild one
 export const usual=(miss,e)=>clamp(miss*(e>miss?1.12:1/1.12),HELP.lo,HELP.hi);
 
@@ -66,12 +68,17 @@ export function assistShot(p,v,w,side,within){if(!(within>0))return null;const r
    help brings the power most of the way (share) to what this spot asks and lifts a flat arc into one that can go in.
    The line stays yours. lean is how far short or long this arm usually throws (a log ratio), taken out first, so the
    lower settings, which share less, are still fair to a soft or a strong arm. {v, off: how far this one was} */
-export function settle(p,v,w,side,share,lean=0){const t=solveSwish(p,v,w,side);if(!t)return null;
- const a=len(v)||1,off=Math.log(len(t)/a),fade=off>0?clamp(3.2-off/.8,0,1):clamp(2+off/.6,0,1),usual=lean*Math.min(1,share*1.8),k=fade*share,flat=Math.hypot(v[0],v[2]);
- const gap=off-usual,lift=gap>.25?(gap-.25)*Math.min(1,share*1.15):0;
+export function settle(p,v,w,side,share,lean=0){
+ const d=Math.hypot(side*HX-p[0],p[2]),sw=solveSwish(p,v,w,side),bk=d<2.8?solveBank(p,v,w,side):null;
+ const a=len(v)||1;
+ const angTo=u=>{const b=len(u)||1;return Math.acos(clamp((v[0]*u[0]+v[1]*u[1]+v[2]*u[2])/(a*b),-1,1))};
+ const t=sw&&bk?(angTo(bk)<angTo(sw)?bk:sw):(sw||bk);if(!t)return null;
+ const s=d<2.6?Math.min(.94,share*1.08):share;
+ const off=Math.log(len(t)/a),fade=off>0?clamp(3.2-off/.8,0,1):clamp(2+off/.6,0,1),usual=lean*Math.min(1,s*1.8),k=fade*s,flat=Math.hypot(v[0],v[2]);
+ const gap=off-usual,lift=gap>.25?(gap-.25)*Math.min(1,s*1.15):0;
  const tFlat=Math.hypot(t[0],t[2])||1e-6,mix=flat<.5?clamp((.5-flat)/.4,0,1)*k:0;
  const ux=(flat>1e-6?v[0]/flat:t[0]/tFlat)*(1-mix)+t[0]/tFlat*mix,uz=(flat>1e-6?v[2]/flat:t[2]/tFlat)*(1-mix)+t[2]/tFlat*mix,ul=Math.hypot(ux,uz)||1;
- const el=Math.atan2(v[1],flat||1e-6),th=el+(Math.atan2(t[1],tFlat)-el)*k,sp=a*Math.exp(fade*(usual+lift+(gap-lift)*share)),c=Math.cos(th)*sp/ul;
+ const el=Math.atan2(v[1],flat||1e-6),th=el+(Math.atan2(t[1],tFlat)-el)*k,sp=a*Math.exp(fade*(usual+lift+(gap-lift)*s)),c=Math.cos(th)*sp/ul;
  return{v:[ux*c,Math.sin(th)*sp,uz*c],off}}
 
 // mate: {x,y,z (chest), vx,vz}. zip: how much of a weak pass's missing speed is made up

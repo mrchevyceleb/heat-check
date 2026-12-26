@@ -65,7 +65,7 @@ export class Hand{
   const last=Hand.slope(Math.max(0,n-4),n-1,vB),v=out.v;out.speed=last.length();out.peak=spd[k];
   let far=0,end=0;if(back>.14&&der[k].y>-.3*spd[k])for(let i=k+1;i<n;i++){end=vA.subVectors(pts[i],pts[k]).dot(der[k])/spd[k];far=Math.max(far,end)}
   const pulledBack=last.y<-.45||far>.06&&end<.25*far;
-  const stopped=now-tim[k]>.085&&out.speed<.4*spd[k]&&(back<=.14||der[k].y<=-.3*spd[k]||pulledBack);let when=now;
+  const stopped=now-tim[k]>.085&&out.speed<.4*spd[k]&&(back<=.14||spd[k]<1.1||der[k].y<=-.3*spd[k]||pulledBack);let when=now;
   if(stopped){v.copy(last);out.at.copy(pts[n-1]);k=n-1}
   else{v.copy(der[k]);out.at.copy(pts[k]);when=tim[k];
    let i0=k,i1=k;while(i0>0&&tim[k]-tim[i0-1]<=.085)i0--;while(i1<n-1&&tim[i1+1]-tim[k]<=.07)i1++;

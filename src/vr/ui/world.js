@@ -66,6 +66,7 @@ export class World {
     if (type === 'foul') this.say(d.charge ? 'CHARGE' : d.and1 ? 'AND ONE' : 'FOUL', d.charge || !d.and1 ? d.by?.p.name : d.on?.p.name);
     else if (type === 'violation') this.say(String(d.k).replace(' VIOLATION', ''), `${team(d.t)} violation`);
     else if (type === 'oob') this.say('OUT OF BOUNDS', `${team(d.t)} ball`);
+    else if (type === 'dunk' && d.h === meIn(this.play)) this.say(d.kind === 'two' ? 'TWO-HAND SLAM!' : 'SLAM DUNK!');
   }
 
   // referee call: big, short, gone in two seconds

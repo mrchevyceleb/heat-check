@@ -85,7 +85,7 @@ const CARDS = [
       moving(p, id, x, 268, fn, () => { p.circle(x, 268, 74, C.paper, { z: .002 }); p.circle(x, 268, 30, C.hot, { z: .0025 }); });
     }
   } },
-  { name: 'YOUR WRIST', lines: ['Raise your wrist like checking a watch: the score, and what to do now.', 'Tap PAUSE or TIMEOUT on it with your other hand.'], art(p) {
+  { name: 'YOUR WRIST', lines: ['Click the right stick any time to pause, or raise your wrist like checking a watch.', 'Tap PAUSE or TIMEOUT on it with your other hand.'], art(p) {
     p.rect(232, 214, 276, 112, C.ink, { r: 26, z: .001 }); p.rect(232, 214, 276, 112, C.amber, { r: 26, ring: 4, z: .0012 });
     p.text('42  ·  38', 370, 252, 52, C.paper, { face: 'num', align: 'center', z: .002 });
     p.text('2ND  1:24', 370, 298, T.label, C.amber, { face: 'head', align: 'center', z: .002 });

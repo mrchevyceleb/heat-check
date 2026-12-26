@@ -55,7 +55,7 @@ class App {
     this.loading = 0; this.loadP = 0; this.covered = false; this.waiting = []; this.slice = 0;
     this.speed = 1; this.last = 0; this.queue = Promise.resolve();
     this.aim = new THREE.Vector3(0, 1.4, 0); this.drag = { x: 0, y: 0, on: null };
-    this.combo = false;
+    this.combo = false; this.rStick = false; this.comboUsed = false;
   }
 
   async boot() {
@@ -131,7 +131,7 @@ class App {
     this.audio.unlock();                    // has to happen inside the click
     let s;
     try {
-      s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] });
+      s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking', 'layers'] });
       this.trip?.start();
       // no floor from the headset (no boundary yet): three would reject the session and leave it hanging
       const floor = await s.requestReferenceSpace('local-floor').then(() => true, () => false);
@@ -313,15 +313,24 @@ class App {
     if (this.waiting.length) for (const go of this.waiting.splice(0)) setTimeout(go, 0);
   }
 
-  // ---------------------------------------------------------------- debug menu: \ , L3+R3, ?dev=1
+  // ---------------------------------------------------------------- debug menu (\ , L3+R3, ?dev=1) & Pause (solo R3)
   pollCombo(xrFrame) {
-    let both = false;
+    let left = false, right = false, both = false;
     if (xrFrame) {
-      let n = 0;
-      for (const src of xrFrame.session.inputSources) if (src.gamepad?.buttons[3]?.pressed) n++;
-      both = n > 1;
+      for (const src of xrFrame.session.inputSources) {
+        if (!src.gamepad?.buttons[3]?.pressed) continue;
+        if (src.handedness === 'left') left = true;
+        else if (src.handedness === 'right') right = true;
+      }
+      both = left && right;
     } else for (const pad of navigator.getGamepads()) if (pad?.buttons[10]?.pressed && pad.buttons[11]?.pressed) both = true;
-    if (both && !this.combo) this.toggleDebug();
+    if (both) { this.comboUsed = true; if (!this.combo) this.toggleDebug(); }
+    if (this.rStick && !right && !left && !this.comboUsed && !this.debug.panel?.open && this.play?.user) {
+      if (!this.ui.isOpen) pauseGame(this.ui);
+      else if (this.ui.screen === 'pause') { this.play.paused = false; this.ui.close(); }
+    }
+    if (!left && !right) this.comboUsed = false;
+    this.rStick = right;
     this.combo = both;
   }
 

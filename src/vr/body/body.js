@@ -146,6 +146,8 @@ class Posed {
       return e < 1 ? (1 - e) * (1 - e) : 0;
     };
     const Wx = A.x + dh.x * d, Wy = A.y + dh.y * d, Wz = A.z + dh.z * d;
+    // anatomical medial wall: elbows stay out near/outside the shoulder line unless the hand actually reaches across the body
+    const across = clamp(-Wx * S.sg / .28, 0, 1), minOut = lerp(Math.max(A.x * S.sg * .95, wLat * .92), .04, across);
     let best = 0, low = Infinity;
     for (let i = -8; i <= 8; i++) {
       const a = i * .26;
@@ -153,9 +155,10 @@ class Posed {
       const bend = eF.angleTo(eFing), turn = Math.abs(roll());
       const pen = torsoPen(eE.x, eE.y, eE.z) * 180
         + torsoPen(lerp(A.x, eE.x, .55), lerp(A.y, eE.y, .55), lerp(A.z, eE.z, .55)) * 150
-        + torsoPen(lerp(eE.x, Wx, .45), lerp(eE.y, Wy, .45), lerp(eE.z, Wz, .45)) * 110;
+        + torsoPen(lerp(eE.x, Wx, .45), lerp(eE.y, Wy, .45), lerp(eE.z, Wz, .45)) * 110
+        + 65 * over(minOut - eE.x * S.sg, 0);
       const cost = 6 * over(bend, .9) + 3 * over(turn, 1.3) + .15 * bend * bend + .05 * turn * turn + .3 * a * a + .4 * (a - this.swivel[k]) ** 2
-        + 8 * over(eE.y - A.y, .02) + pen;      // not above the shoulder, not through chest, ribs or hips
+        + 8 * over(eE.y - A.y, .02) + pen;      // not above the shoulder, not pinching inward or through chest, ribs or hips
       if (cost < low) { low = cost; best = a; }
     }
     this.swivel[k] += (best - this.swivel[k]) * ease(dt, .06);
@@ -194,10 +197,11 @@ class Posed {
       reach.setLength(Math.min(over, .09));
       for (const b of [S.arm, S.fore, S.hand]) { gp[b * 3] += reach.x; gp[b * 3 + 1] += reach.y; gp[b * 3 + 2] += reach.z; }
     }
-    // elbow down and back; in front, under the hand, as the hand goes up; wider on broader builds; away from thumb (LAB.elbows measures it)
+    // elbow down and back; in front, under the hand, as the hand goes up; wider on broader builds; never pulled inward when palms tilt up
     const raise = clamp((T.y - shoulder.y + .1) / .45, 0, 1), r = body.dirLocal(a3(t.r)), side = k ? .35 : -.35;
     const bulkOut = Math.max(0, (this.g.v?.morph?.build?.chest ?? 1) - 1) * .8;
-    const pole = [S.sg * (.5 + bulkOut) + r[0] * side, lerp(-1, -.8, raise) + r[1] * side, lerp(-.5, .8, raise) + r[2] * side];
+    const outX = Math.max(.48 + bulkOut, .5 + bulkOut + r[0] * side * S.sg);
+    const pole = [S.sg * outX, lerp(-1, -.8, raise) + r[1] * side, lerp(-.5, .8, raise) + r[2] * side];
     body.armIK(k, a3(T), this.elbow(dt, k, a3(T), pole, hq), 1, hq);
     handQ.fromArray(hq);
     // past full reach the forearm gives a little: your hand is never left behind
