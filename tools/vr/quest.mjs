@@ -224,6 +224,11 @@ export async function runOnQuest(argv = process.argv.slice(2)) {
     const origVp = page.viewport.bind(page);
     let cachedVp = { width: 1280, height: 720 };
     page.viewport = () => origVp() || cachedVp;
+    if (opt.native) {
+      // Native Quest `immersive-vr` pauses window.requestAnimationFrame, so default waitForFunction polling to timers.
+      const origWait = page.waitForFunction.bind(page);
+      page.waitForFunction = (fn, o = {}, ...rest) => origWait(fn, { polling: 100, ...o }, ...rest);
+    }
 
     page.on('pageerror', e => { bad++; console.error('[quest-pageerror]', (e.stack ?? e.message ?? String(e)).slice(0, 900)); });
     page.on('console', m => {
