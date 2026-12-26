@@ -6,8 +6,16 @@
   "description": "HEAT CHECK, an original five-on-five basketball game for the browser",
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=iife --minify --outfile=game.js",
-    "pack": "node tools/pack.mjs"
+    "pack": "node tools/pack.mjs",
+    "build:vr": "node tools/vr/build.mjs site"
   },
-  "dependencies": { "three": "0.188.0" },
-  "devDependencies": { "esbuild": "0.28.2" }
+  "dependencies": {
+    "three": "0.188.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "iwer": "2.10.0",
+    "puppeteer-core": "26.3.0"
+  }
 }

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HEAT CHECK VR</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff4a1c'/%3E%3Cpath d='M8 7h5v7h6V7h5v18h-5v-7h-6v7H8z' fill='%23f6f0e4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#05060a;color:#f6f0e4;font:600 17px/1.4 "Barlow Condensed",system-ui,sans-serif}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  #gl:active{cursor:grabbing}
+  #gate{position:fixed;left:0;right:0;bottom:0;z-index:1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:56px 20px 34px;text-align:center;background:linear-gradient(transparent,#05060ae6 45%);pointer-events:none;transition:opacity .5s,transform .5s}
+  #gate.gone{opacity:0;transform:translateY(24px)}
+  #gate>*{pointer-events:auto}
+  h1{margin:0;font:400 clamp(44px,8vw,88px)/.9 "Anton",sans-serif;letter-spacing:.02em;background:linear-gradient(95deg,#fff 30%,#ffb01e 55%,#ff4a1c 75%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #msg{margin:0;opacity:.85;max-width:44ch}
+  #warn{margin:0;max-width:52ch;padding:10px 16px;border:1px solid #ffb01e;border-radius:10px;background:#3a2503;color:#ffd58a}
+  .bar{width:min(320px,70vw);height:5px;border-radius:3px;background:#ffffff1f;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb01e,#ff4a1c);transition:width .25s}
+  button{font:400 24px "Anton",sans-serif;letter-spacing:.06em;color:#fff;background:linear-gradient(180deg,#ff6a2c,#e93a0c);border:0;border-radius:40px;padding:14px 54px;cursor:pointer;box-shadow:0 8px 30px #ff4a1c66;transition:transform .15s,box-shadow .15s;animation:beat 2.4s ease-in-out infinite}
+  button:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 14px 40px #ff4a1c99;animation:none}
+  button:active{transform:scale(.97)}
+  @keyframes beat{50%{box-shadow:0 8px 46px #ff4a1cbb}}
+  #trip{margin:0;max-width:80ch;font-size:15px;opacity:.8}
+  .small{font-size:15px;padding:8px 22px;background:#1d2333;box-shadow:none;animation:none}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="gate">
+  <h1>HEAT CHECK VR</h1>
+  <p id="warn" hidden></p>
+  <p id="msg">Warming up the arena</p>
+  <div class="bar" id="bar"><i></i></div>
+  <button id="enter" hidden>Enter VR</button>
+  <button id="mode" class="small" hidden></button>
+  <button id="log" class="small" hidden>Save performance log</button>
+  <p id="trip"></p>
+</div>
+<script type="module" src="dist-vr/vr.js"></script>
+</body>
+</html>

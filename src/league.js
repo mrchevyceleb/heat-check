@@ -2,7 +2,7 @@
 import {rng,clamp,lerp} from './math.js';
 // archetype rating offsets from overall: ins dnk mid thr ft hnd pas spd str vrt stl blk pd id reb iq sta
 const KEYS=['ins','dnk','mid','thr','ft','hnd','pas','spd','str','vrt','stl','blk','pd','id','reb','iq','sta'];
-const A={
+export const ARCH={
  gen:[2,-18,1,0,4,9,12,6,-22,-6,4,-38,2,-30,-26,8,4], // floor general
  cre:[5,-6,5,3,3,9,2,6,-16,2,-2,-34,-4,-30,-26,2,2],  // shot creator
  sht:[-6,-22,6,12,9,0,-4,1,-18,-8,-4,-36,-4,-30,-24,3,1], // sharpshooter
@@ -41,7 +41,7 @@ const RAW=[
   ['Trey Novak',5,'PG',188,75,'sht','l1','short','stubble',{}],['Joss Underhill',10,'SG',194,74,'gen','m2','curlfade','none',{}],['Samir Haddon',23,'SF',201,75,'sht','m1','afro','goatee',{hb:1}],['Leon Pryce',32,'PF',207,75,'str','d4','bald','full',{}],['Grant Olawale',51,'C',210,74,'bst','d2','hightop','stubble',{kn:2}]])];
 export const TONES={d1:'#553220',d2:'#684029',d3:'#805034',d4:'#986543',m1:'#b07a55',m2:'#c69069',l1:'#cd9b7b',l2:'#dbad90'};
 export const POS=['PG','SG','SF','PF','C'];
-export const TEAMS=RAW.map((t,ti)=>({...t,full:t.city+' '+t.name,players:t.roster.map((r,i)=>{const[name,num,pos,cm,ovr,arch,tone,hair,beard,x]=r,R=rng(ti*131+i*17+7),o=A[arch],a={};KEYS.forEach((k,j)=>a[k]=clamp(Math.round(ovr+o[j]+(R()-.5)*7),25,99));
+export const TEAMS=RAW.map((t,ti)=>({...t,full:t.city+' '+t.name,players:t.roster.map((r,i)=>{const[name,num,pos,cm,ovr,arch,tone,hair,beard,x]=r,R=rng(ti*131+i*17+7),o=ARCH[arch],a={};KEYS.forEach((k,j)=>a[k]=clamp(Math.round(ovr+o[j]+(R()-.5)*7),25,99));
  const big=pos=='C'?.7+R()*.3:pos=='PF'?.35+R()*.4:R()*.25,lean=pos=='PG'||pos=='SG'?.25+R()*.6:pos=='SF'?R()*.6:0;
  const fam=tone[0]=='d'?'african':tone=='m1'||tone=='m2'?'mix':'cauc';const f={};for(const k of['wide','long','strong','round','tri','age','nose','lips'])f['f_'+k]=R()<.45?R()*.9:0;if(fam=='cauc')f.cauc=.85+R()*.15;if(fam=='mix'){f.cauc=.2+R()*.5;if(R()<.3)f.asian=.6}if(name=='Silas Nakamura'||name=='Ibrahim Sato')f.asian=fam=='mix'?.9:.35;
  const Q=rng(ti*977+i*53+11);// second roll: the strong features that make a face his own

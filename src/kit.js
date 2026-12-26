@@ -34,20 +34,37 @@ function pattern(g,team,K,W,H){const id=team.style.pat;g.save();g.globalAlpha=1;
  if(id=='reed'){for(const[a,b]of S)side(a,b,K.dark);const R=rng(4);g.lineCap='round';for(const c of[0,.5,1])for(let i=0;i<13;i++){const o=(R()-.5)*.12,h=.25+R()*.45;g.strokeStyle=i%3?K.ink:K.trim;g.lineWidth=3+R()*4;g.beginPath();g.moveTo(W*(c+o),H);g.quadraticCurveTo(W*(c+o),H*(1-h*.6),W*(c+o+(R()-.5)*.05),H*(1-h));g.stroke()}}
  if(id=='city'){for(const[a,b]of S)side(a,b,K.dark);const R=rng(9);for(const c of[.25,.75])for(let i=-9;i<=9;i++){const h=.05+R()*.12;g.fillStyle=i%2?K.ink:K.trim;g.globalAlpha=.8;g.fillRect(W*(c+i*.0205-.008),H*(1-h-.06),W*.015,H*.4)}}
  g.restore()}
-export function jerseyCanvas(team,home,p,size=1024){const c=cv(size,size),g=c.getContext('2d'),K=kitColors(team,home);g.scale(size/1024,size/1024);const W=1024,H=1024,py=y=>(1-(y-1.05)/.70)*H;g.fillStyle=K.base;g.fillRect(0,0,W,H);pattern(g,team,K,W,H);
+// relief=true draws only the sewn-on lettering as a height map: raised twill with a running stitch round it
+export function jerseyCanvas(team,home,p,size=1024,relief=false){const c=cv(size,size),g=c.getContext('2d'),K=kitColors(team,home);g.scale(size/1024,size/1024);const W=1024,H=1024,py=y=>(1-(y-1.05)/.70)*H;g.fillStyle=relief?'#000':K.base;g.fillRect(0,0,W,H);if(!relief)pattern(g,team,K,W,H);
  const nf=team.style.num,out=lum(K.base)>.5?(K.trim==K.base?K.dark:K.trim):K.dark,ol0=lum(K.ink)>.4&&lum(K.base)>.4?K.dark:out,ol=ol0==K.ink?(K.alt!=K.ink&&K.alt!=K.base?K.alt:K.base):ol0;
- const word=(home?team.name:team.city).toUpperCase();arcText(g,word,W*.25,py(1.512),nf,84,640,K.ink,ol,9);
- label(g,String(p.num),W*.25,py(1.375),nf,190,330,K.ink,ol,13);label(g,String(p.num),W*.75,py(1.40),nf,322,400,K.ink,ol,16);
- arcText(g,p.last.toUpperCase(),W*.75,py(1.578),'Saira Extra Condensed',80,900,K.ink,null,0);
+ const word=(home?team.name:team.city).toUpperCase(),num=String(p.num),last=(p.last||p.name||'').toUpperCase();
+ const type=(fill,line,w)=>{arcText(g,word,W*.25,py(1.512),nf,84,640,fill,line,w*9);
+  label(g,num,W*.25,py(1.375),nf,190,330,fill,line,w*13);label(g,num,W*.75,py(1.40),nf,322,400,fill,line,w*16);
+  arcText(g,last,W*.75,py(1.578),'Saira Extra Condensed',80,900,fill,line===ol?null:line,line===ol?0:w*7)};
+ if(relief){type('#8a8a8a','#6c6c6c',1);g.setLineDash([4,3]);type('rgba(0,0,0,0)','#fff',.22);return c}
+ type(K.ink,ol,1);
  g.save();g.translate(W*.75,py(1.638));g.scale(.735,1);drawMark(g,team,0,0,22,K.ink,K.trim==K.base?K.ink:K.trim);g.restore();
  g.fillStyle=K.ink;g.font='700 17px "Saira Extra Condensed"';g.fillText('UBL',W*.305,py(1.572));return c}
+// an official's shirt, on the jersey's own layout (u .25 front, .75 back; ~1460 px a metre): grey, black side panels, a
+// button placket, and the whistle on its lanyard. No name, no number. `relief` = the embossing, of which there is none
+export function officialCanvas(size=1024,relief=false){const c=cv(size,size),g=c.getContext('2d');g.scale(size/1024,size/1024);const W=1024,py=y=>(1-(y-1.05)/.70)*1024;
+ g.fillStyle=relief?'#000':'#8e9196';g.fillRect(0,0,W,1024);if(relief)return c;
+ g.fillStyle='#17181b';for(const x of[0,W*.5,W])g.fillRect(x-30,py(1.48),60,1024);
+ const x=W*.249;g.strokeStyle='#6f7278';g.lineWidth=3;for(const o of[-17,17]){g.beginPath();g.moveTo(x+o,0);g.lineTo(x+o,1024);g.stroke()}
+ g.fillStyle='#2b2d31';for(const y of[1.64,1.57,1.50,1.22,1.15]){g.beginPath();g.arc(x,py(y),7,0,TAU);g.fill()}
+ g.strokeStyle='#101114';g.lineWidth=7;for(const s of[-1,1]){g.beginPath();g.moveTo(x+s*86,0);g.quadraticCurveTo(x+s*60,py(1.56),x+s*5,py(1.43));g.stroke()}
+ g.fillStyle='#101114';g.beginPath();g.roundRect(x-34,py(1.43),64,36,16);g.fill();g.fillRect(x+4,py(1.43),44,17);
+ g.fillStyle='#c9ccd2';g.beginPath();g.roundRect(x-28,py(1.43)+5,52,12,6);g.fill();g.fillRect(x+12,py(1.43)+5,32,8);
+ g.fillStyle='#17181b';g.fillRect(W*.29,py(1.575),62,26);g.fillStyle='#f2f2f2';g.font='700 21px "Saira Extra Condensed"';g.textAlign='center';g.fillText('UBL',W*.29+31,py(1.575)+20);return c}
 export function shortsCanvas(team,home){const W=1024,H=512,c=cv(W,H),g=c.getContext('2d'),K=kitColors(team,home);g.fillStyle=K.base;g.fillRect(0,0,W,H);const side=.13;for(const o of[0,.5]){const x=W*(o+side);if(team.style.pat=='pin'){g.globalAlpha=.3;g.fillStyle=K.ink;for(let i=0;i<22;i++)g.fillRect(W*o+i*W/44,0,2,H);g.globalAlpha=1}
   g.fillStyle=team.style.pat=='bolt'||team.style.pat=='plank'?K.alt:K.ink;g.beginPath();g.moveTo(x-22,0);g.lineTo(x+22,0);g.lineTo(x+46,H);g.lineTo(x-46,H);g.fill();g.fillStyle=K.trim;g.beginPath();g.moveTo(x-26,0);g.lineTo(x-20,0);g.lineTo(x-42,H);g.lineTo(x-52,H);g.fill();g.beginPath();g.moveTo(x+26,0);g.lineTo(x+20,0);g.lineTo(x+42,H);g.lineTo(x+52,H);g.fill();
   g.save();g.translate(W*(o+(o?.205:.045)),H*.80);g.scale(.8,1);drawMark(g,team,0,0,34,K.ink,K.trim==K.base?K.dark:K.trim);g.restore()}
  g.fillStyle=K.ink;g.fillRect(0,0,W,24);g.fillStyle=K.trim==K.base?K.alt:K.trim;g.fillRect(0,20,W,5);g.fillStyle=K.ink;g.fillRect(0,H-15,W,15);return c}
-// colourway and design number of a player's sneakers; the shoe itself is painted in the shader
-export function shoeKit(team,home,L){const K=kitColors(team,home),c=team.c,q=(L.shoe*3+(L.seed>>3))%8,W='#f1f1ee',D='#131417',X=(x)=>lum(x)>.5?D:W;const far=(x,y)=>Math.abs(lum(x)-lum(y))>.16?y:X(x);
- const P=[[home?W:c[0],far(home?W:c[0],K.ink),'#f7f7f4','#a8743f'],[c[0],far(c[0],c[1]),'#f7f7f4',c[1]],[D,far(D,c[1]),'#202227',c[1]],[W,c[0],'#f7f7f4',c[0]],[c[1],far(c[1],c[0]),'#f7f7f4',D],['#c9ff3c',D,'#f7f7f4',D],['#ff5a4d','#ffd9c7','#fff6ee','#8fe3e0'],[D,'#f1f1ee','#f7f7f4','#a8743f']][q],[A,B,M,O]=P;
+// colourway and design number of a player's sneakers; the shoe itself is painted in the shader.
+// `apart`: a peach or tan upper reads as a bare foot from across a floor, so the kit's other colour takes it
+const bare=x=>{const[r,g,b]=[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));return r>90&&g>b&&g>r*.5&&g<r*.86&&r-b>r*.18&&r-b<r*.76};
+export function shoeKit(team,home,L,apart){const K=kitColors(team,home),c=team.c,q=(L.shoe*3+(L.seed>>3))%8,W='#f1f1ee',D='#131417',X=(x)=>lum(x)>.5?D:W;const far=(x,y)=>Math.abs(lum(x)-lum(y))>.16?y:X(x);
+ const P=[[home?W:c[0],far(home?W:c[0],K.ink),'#f7f7f4','#a8743f'],[c[0],far(c[0],c[1]),'#f7f7f4',c[1]],[D,far(D,c[1]),'#202227',c[1]],[W,c[0],'#f7f7f4',c[0]],[c[1],far(c[1],c[0]),'#f7f7f4',D],['#c9ff3c',D,'#f7f7f4',D],['#ff5a4d','#ffd9c7','#fff6ee','#8fe3e0'],[D,'#f1f1ee','#f7f7f4','#a8743f']][q];let[A,B,M,O]=P;if(apart&&bare(A))[A,B]=bare(B)?[D,A]:[B,A];
  const T=q==2||q==7?'#2a2c31':mixc(A,lum(A)>.5?'#000000':'#ffffff',.14),Lc=q==2?B:q==5?D:lum(T)>.5?(q%2?B:W):W;return{A,B,M,O,T,L:Lc,k:(L.shoe+(L.seed%7))%5}}
 // two forearm/upper-arm sleeves of abstract line-work tattoos, u=around, v=along
 export function tattooCanvas(seed){const c=cv(256,512),g=c.getContext('2d'),R=rng(seed*97+3);g.fillStyle='#fff';g.fillRect(0,0,256,512);g.strokeStyle=g.fillStyle='#10161c';g.lineCap='round';const n=5+Math.floor(R()*6);
@@ -60,3 +77,31 @@ export function tattooCanvas(seed){const c=cv(256,512),g=c.getContext('2d'),R=rn
   if(t==5){g.lineWidth=3;for(let i=0;i<4;i++){g.beginPath();for(let j=0;j<16;j++)g.lineTo(-s+j*s/8,i*11-20+Math.sin(j*1.7+i)*7);g.stroke()}} // script-like waves
   if(t==6){for(let i=0;i<14;i++){g.beginPath();g.arc((i%5-2)*10,(Math.floor(i/5)-1)*12,3.4,0,TAU);g.fill()}}g.restore()}}
  if(R()<.6){const y=60+R()*380;g.fillRect(0,y,256,9);g.fillRect(0,y+16,256,4);g.fillRect(0,y+26,256,14)}return c}
+// VR tattoo flash: seven original black-and-grey designs side by side (256x512 each), white = ink.
+// Nothing may wrap the arm in a straight band: from across the floor that reads as a broken joint.
+export function inkAtlas(){const W=256,H=512,c=cv(W*7,H),g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,H);
+ g.strokeStyle=g.fillStyle='#fff';g.lineCap=g.lineJoin='round';
+ const line=(w,...p)=>{g.lineWidth=w;g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()};
+ const ring=(x,y,r,w)=>{g.lineWidth=w;g.beginPath();g.arc(x,y,r,0,TAU);g.stroke()},dot=(x,y,r)=>{g.beginPath();g.arc(x,y,r,0,TAU);g.fill()};
+ const fade=(a,b)=>{const f=g.createLinearGradient(0,a,0,b);f.addColorStop(0,'#000');f.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=f;g.fillRect(0,Math.min(a,b),W,Math.abs(b-a))};
+ const leaf=(x,y,a,l)=>{g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(l*.5,-l*.34,l,0);g.quadraticCurveTo(l*.5,l*.34,0,0);g.fill();g.globalCompositeOperation='destination-out';line(1.2,[l*.12,0],[l*.86,0]);g.globalCompositeOperation='source-over';g.restore()};
+ const draw=[
+  R=>{for(let row=0;row<7;row++)for(let i=0;i<4;i++){const x=i*64+(row%2)*32,y=82+row*56;line(3,[x,y-30],[x+30,y],[x,y+30],[x-30,y],[x,y-30]);if((row+i)%3===0){g.beginPath();g.moveTo(x,y-18);g.lineTo(x+18,y);g.lineTo(x,y+18);g.lineTo(x-18,y);g.fill()}else if((row+i)%3===1)for(let k=1;k<4;k++)ring(x,y,k*6,1.6);else for(let k=-2;k<=2;k++)dot(x+k*7,y,2.2)}},
+  R=>{for(let n=0;n<6;n++){const pts=[];for(let x=0;x<=W;x+=8)pts.push([x,122+n*54+Math.sin(x/W*TAU*2+n*.8)*19]);line(5,...pts)}},
+  R=>{const x=128,y=230;for(const[r,w]of[[108,5],[96,1.6],[62,2.4],[14,4]])ring(x,y,r,w);
+     for(let i=0;i<8;i++){const a=i*TAU/8,l=i%2?66:132,p=(r,d)=>[x+Math.cos(a+d)*r,y+Math.sin(a+d)*r];g.beginPath();g.moveTo(...p(l,0));g.lineTo(...p(18,.55));g.lineTo(x,y);g.closePath();g.fill();line(2,p(l,0),p(18,-.55),[x,y])}},
+  R=>{ring(150,120,42,3);for(let i=0;i<22;i++){const a=i/22*TAU;line(2,[150+Math.cos(a)*52,120+Math.sin(a)*52],[150+Math.cos(a)*(66+(i%2)*16),120+Math.sin(a)*(66+(i%2)*16)])}
+     for(const[base,pk,w]of[[330,[[0,290],[52,196],[96,262],[154,160],[214,256],[256,290]],4],[372,[[0,340],[40,306],[100,348],[186,268],[256,340]],6]]){g.globalCompositeOperation='destination-out';g.beginPath();g.moveTo(0,base);for(const q of pk)g.lineTo(...q);g.lineTo(256,base);g.fill();g.globalCompositeOperation='source-over';line(w,...pk);for(let i=1;i<pk.length-1;i++)for(let k=1;k<6;k++)line(1.5,[pk[i][0]+k*5,pk[i][1]+k*9],[pk[i][0]+k*2,pk[i][1]+k*15])}
+     for(let i=0;i<13;i++){const x=i*21+R()*8,h=46+R()*56,y=470;line(3,[x,y],[x,y-h]);for(let k=0;k<6;k++){const yy=y-h+k*h/7,w=4+k*2.6;line(3.2,[x-w,yy+9],[x,yy],[x+w,yy+9])}}},
+  R=>{for(const s of[-1,1])for(let tier=0;tier<3;tier++)for(let i=0;i<11;i++){const x=128+s*(10+tier*6),y=110+i*26+tier*8,l=112-tier*30-i*3,a=(s>0?0:Math.PI)+s*(-.55+i*.09);g.save();g.translate(x,y);g.rotate(a);g.globalCompositeOperation='destination-out';g.beginPath();g.ellipse(l*.5,0,l*.5,10,0,0,TAU);g.fill();g.globalCompositeOperation='source-over';g.lineWidth=2.4;g.stroke();line(1.4,[4,0],[l*.9,0]);for(let k=1;k<6;k++)line(1,[l*k/7,0],[l*k/7+9,-6]);g.restore()}
+     for(let k=0;k<3;k++)ring(128,88,12+k*11,3-k*.7)},
+  R=>{for(let n=0;n<13;n++){g.save();g.translate(34+(n%3)*82+R()*22,60+n*31+R()*24);g.rotate(R()*1.3-.65);for(let k=0;k<4;k++)line(4.5,[k*11-17+R()*3,R()*5-24],[k*11-17+R()*3,24+R()*5]);line(4.5,[-26,15],[26,-13]);g.restore()}},
+  R=>{for(let v=0;v<3;v++){const ph=v*2.1,amp=46+v*9,pts=[];for(let y=0;y<=512;y+=8)pts.push([128+Math.sin(y*.019+ph)*amp+(v-1)*34,y]);line(5-v,...pts);
+     for(let i=3;i<pts.length-2;i+=4){const[x,y]=pts[i],s=(i>>2)%2?1:-1;leaf(x,y,(s>0?.5:Math.PI-.5)+R()*.4-.2,24+R()*22);if(R()<.3){const cx=x-s*26,cy=y+R()*14;for(let k=0;k<5;k++){const a=k*TAU/5;ring(cx+Math.cos(a)*8,cy+Math.sin(a)*8,7,1.8)}dot(cx,cy,3.4)}}}}];
+ // the grey wash under the line work is what makes it a sleeve and not a drawing; both ends die out into skin
+ draw.forEach((f,i)=>{const R=rng(31+i*7);g.save();g.beginPath();g.rect(i*W,0,W,H);g.clip();g.translate(i*W,0);
+  for(let n=0;n<30;n++){const x=R()*W,y=70+R()*370,r=30+R()*46;for(const o of[-W,0,W]){const f=g.createRadialGradient(x+o,y,0,x+o,y,r);f.addColorStop(0,'rgba(255,255,255,.08)');f.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=f;g.fillRect(x+o-r,y-r,r*2,r*2)}}
+  g.fillStyle='#fff';f(R);
+  // the arm squeezes this sheet's height to under half a millimetre a pixel: strokes are fattened down the arm, or they are too fine to bake
+  // (the dense ones would close up into a slab, so they keep theirs)
+  g.globalCompositeOperation='lighten';if(i!==0&&i!==4&&i!==6)for(const o of[1.5,-1.5])g.drawImage(c,i*W,0,W,H,0,o,W,H);g.globalCompositeOperation='source-over';fade(0,96);fade(H,H-96);g.restore()});return c}

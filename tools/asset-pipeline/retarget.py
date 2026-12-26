@@ -1,8 +1,8 @@
 # CMU mocap (BVH) -> game skeleton. Output: packed 30 fps clips (local quats, pelvis, root motion, contacts).
-import sys,json,numpy as np; sys.path.insert(0,'tools')
+import sys,os,json,numpy as np; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from bvh import Bvh
 from scipy.ndimage import gaussian_filter1d
-A_=np.load('_tmp/asm.npz'); bn=[str(x) for x in A_['bn']]; bp=A_['bp']; bh=A_['bh']; BI={n:i for i,n in enumerate(bn)}
+bones=json.load(open('assets/models/athlete.json'))['bones']; bn=[b['n'] for b in bones]; bp=[b['p'] for b in bones]; bh=np.array([b['h'] for b in bones]); BI={n:i for i,n in enumerate(bn)}
 SOLE=.022; FPS=30; U=.05644
 OUT=['pelvis','spine_01','spine_02','spine_03','neck_01','head','clavicle_l','upperarm_l','lowerarm_l','hand_l','clavicle_r','upperarm_r','lowerarm_r','hand_r','thigh_l','calf_l','foot_l','ball_l','thigh_r','calf_r','foot_r','ball_r']
 SRC=dict(pelvis='Hips',spine_01='LowerBack',spine_02='Spine',spine_03='Spine1',neck_01='Neck1',head='Head')
@@ -43,7 +43,7 @@ def quat(R):
     for i in range(1,T):
         if q[i]@q[i-1]<0: q[i]*=-1
     return q
-def retarget(name,t0=None,t1=None,smooth=0):
+def retarget(name,t0=None,t1=None,still=False):
     b=Bvh(f'_dl/cmu/bvh/{name}.bvh'); Rs,Ps=b.fk(1); Ps=Ps*U; ix=b.ix; f0=1/b.ft; step=f0/FPS
     A=align(Rs[0],Ps[0],ix); i0=max(3,int((t0 or 0)*f0)); i1=min(len(Rs)-1,int((t1 or 1e9)*f0)); I=np.arange(i0,i1+1e-6,step).round().astype(int); I=I[I<=i1]
     lenS=sum(np.linalg.norm(Ps[0,ix[f'Left{c}']]-Ps[0,ix[f'Left{p}']]) for p,c in(('UpLeg','Leg'),('Leg','Foot')))
@@ -68,9 +68,10 @@ def retarget(name,t0=None,t1=None,smooth=0):
         c=con[:,j]
         for i in range(1,len(c)-1):
             if c[i-1]==c[i+1]: c[i]=c[i-1]
-    # root motion frame: smoothed ground position + heading
+    # root motion frame: smoothed ground position + heading. Standing about it is where the feet are over a second or two, so
+    # the hips and shoulders really travel over them: the game holds a standing body in one place and drops root motion
     ac=(P['thigh_l']-P['thigh_r'])*1.0+(P['upperarm_l']-P['upperarm_r'])*.6; fw=np.stack([-ac[:,2],ac[:,0]],1); fw=np.stack([-ac[:,2]*1.0, ac[:,0]*1.0],1) # (x,z) forward = across x up
-    fw=nz(gaussian_filter1d(nz(fw),4,axis=0,mode='nearest')); yaw=np.unwrap(np.arctan2(fw[:,0],fw[:,1])); g=gaussian_filter1d(root[:,[0,2]],2.5,axis=0,mode='nearest')
+    at,sf,sg=((P['foot_l']+P['foot_r'])/2,45,45) if still else (root,4,2.5); fw=nz(gaussian_filter1d(nz(fw),sf,axis=0,mode='nearest')); yaw=np.unwrap(np.arctan2(fw[:,0],fw[:,1])); g=gaussian_filter1d(at[:,[0,2]],sg,axis=0,mode='nearest')
     c_,s_=np.cos(yaw),np.sin(yaw); Ry=np.zeros((len(I),3,3)); Ry[:,0,0]=c_;Ry[:,0,2]=s_;Ry[:,1,1]=1;Ry[:,2,0]=-s_;Ry[:,2,2]=c_
     pl=np.einsum('tji,tj->ti',Ry,root-np.stack([g[:,0],0*yaw,g[:,1]],1))
     loc=[]
@@ -90,22 +91,30 @@ for i in range(3,21): add('run',f'127_{i:02d}')
 for i in(1,2,3,4,42): add('run',f'143_{i:02d}')
 for i in(1,2,3,34): add('run',f'141_{i:02d}')
 for i in range(17,23): add('run',f'35_{i:02d}')
-for i in(10,12,13): add('run',f'139_{i:02d}')
+for i in(10,12,13): add('run',f'139_{i:02d}',None,4.75 if i==10 else None)# its last second lifts both arms through the head
 add('run','124_06',1.6,2.75,'124_06r'); add('run','49_04',0,1.05,'49_04r'); add('run','127_21',0,.45,'127_21r'); add('run','127_21',1.1,2.9,'127_21s')
 for i in(11,13,15,16,17,19,21,23,25,27,29,31,33,34,58): add('walk',f'16_{i:02d}')
 add('walk','143_29'); add('walk','143_39'); add('walk','143_40'); add('walk','141_31'); add('walk','141_33'); add('walk','141_29'); add('walk','09_12')
 for i in(6,8,13,16,18): add('walk',f'69_{i:02d}')
 add('idle','139_02'); add('idle','141_20'); add('idle','13_39',0,.25,'idle_a'); add('idle','139_01')
+# standing about: waiting, shifting weight, hands to hips. Played by mood (motion.js STANDS), never searched by motion matching
+add('stand','113_21'); add('stand','111_28'); add('stand','137_28',0,4.5,'137_28a'); add('stand','137_41',0,9.3,'137_41a')
+add('stand','137_41',19,23.5,'137_41b'); add('stand','137_41',27,37.5,'137_41c'); add('stand','139_03',2,8.2,'139_03s')
 for i in range(22,29): add('def',f'102_{i}',.35 if i in(22,23,24,25) else None)
 add('shot','124_05',2.2,4.6,'jumper'); add('shot','124_03',2.7,5.4,'setshot'); add('shot','124_04',2.2,5.7,'freethrow'); add('shot','06_14',1.2,3.3,'jumper2'); add('shot','06_15',1.6,3.6,'jumper3')
 add('act','124_06',1.9,4.6,'layup'); add('act','49_04',.75,2.07,'leap'); add('act','127_21',.1,1.6,'leap2'); add('act','13_39',.15,2.3,'vert'); add('act','13_41',.6,2.6,'vert2'); add('act','16_03',.8,2.8,'vert3'); add('act','143_06',.9,2.5,'hop')
 add('act','102_29',.2,6.5,'pivot'); add('act','102_20',.9,2.9,'fake'); add('act','102_11',0,1.45,'spinL'); add('act','102_15',0,1.45,'spinR')
 add('emote','79_69',.4,6.6,'happy'); add('emote','141_22',0,1.65,'highfive'); add('emote','79_94',None,None,'flex'); add('emote','143_20',.3,2.2,'catchthrow')
-if __name__=='__main__':
-    blob=bytearray(); man=dict(fps=FPS,bones=OUT,clips=[]); tot=0; skel={}
-    for n,(f,a,b,tag) in C.items():
-        r=retarget(f,a,b); T=len(r['q']); tot+=T
+def pack(r):
+    b=np.round(r['root']*1.0,5).astype('<f4').tobytes()+np.round(r['pel']*8000).astype('<i2').tobytes()+np.round(r['q']*32767).astype('<i2').tobytes()
+    return b+(r['con'][:,0]|r['con'][:,1]<<1).astype('u1').tobytes()
+if __name__=='__main__': # no names: rebuild everything. With names: retarget those, keep every other clip byte for byte
+    old=json.load(open('assets/models/moves.json')); was=open('assets/models/moves.bin','rb').read(); names=sys.argv[1:] or list(C); size=19+len(OUT)*8
+    clips={c['n']:(c['tag'],c['T'],was[c['o']:c['o']+c['T']*size]) for c in old['clips']} if sys.argv[1:] else {}
+    for n in names:
+        f,a,b,tag=C[n]; r=retarget(f,a,b,tag=='stand'); clips[n]=(tag,len(r['q']),pack(r))
+    blob=bytearray(); man=dict(fps=FPS,bones=OUT,clips=[]); tot=0
+    for n,(tag,T,data) in clips.items():
         while len(blob)%4: blob.append(0)
-        o=len(blob); blob.extend(np.round(r['root']*1.0,5).astype('<f4').tobytes()); blob.extend(np.round(r['pel']*8000).astype('<i2').tobytes()); 
-        blob.extend(np.round(r['q']*32767).astype('<i2').tobytes()); blob.extend((r['con'][:,0]|r['con'][:,1]<<1).astype('u1').tobytes()); man['clips'].append(dict(n=n,tag=tag,T=T,o=o)); skel[n]=np.stack([r['P'][k] for k in OUT],1)
-    open('assets/models/moves.bin','wb').write(blob); json.dump(man,open('assets/models/moves.json','w'),separators=(',',':')); np.savez('_tmp/skel.npz',**skel); print(len(C),'clips',tot,'frames',round(tot/FPS),'s',len(blob),'bytes')
+        man['clips'].append(dict(n=n,tag=tag,T=T,o=len(blob))); blob.extend(data); tot+=T
+    open('assets/models/moves.bin','wb').write(blob); json.dump(man,open('assets/models/moves.json','w'),separators=(',',':')); print(len(clips),'clips',tot,'frames',round(tot/FPS),'s',len(blob),'bytes')

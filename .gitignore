@@ -5,3 +5,8 @@ _tmp/
 _dl/
 .scratch/
 *.log
+dist-vr/
+__pycache__/
+*.pyc
+src/vr/arena/blender/faces/*.jpg
+tools/vr/athlete/faces/*.jpg

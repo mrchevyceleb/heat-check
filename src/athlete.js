@@ -17,7 +17,7 @@ export class AthleteAssets{
  morphed(k,L){const m=this.m[k],p=m.pos.slice(),names=this.man.morphs,w={big:L.big||0,lean:L.lean||0,...(L.face||{})};names.forEach((n,i)=>{const s=w[n],d=m.morph[i];if(!s||!d)return;const q=s/200000;for(let k=0;k<d.i.length;k++){const o=d.i[k]*3;p[o]+=d.d[k*3]*q;p[o+1]+=d.d[k*3+1]*q;p[o+2]+=d.d[k*3+2]*q}});return p}
 }
 export class FlatSkeleton extends THREE.Skeleton{constructor(mat){super([]);this.boneMatrices=mat;const px=mat.length/4,s=Math.ceil(Math.sqrt(px)/4)*4,d=new Float32Array(s*s*4);this.data=d;d.set(mat);this.boneTexture=new THREE.DataTexture(d,s,s,THREE.RGBAFormat,THREE.FloatType);this.boneTexture.needsUpdate=true}
- update(){this.data.set(this.boneMatrices);this.boneTexture.needsUpdate=true}init(){}computeBoneTexture(){return this}}
+ update(){const a=this.boneMatrices,d=this.data;let i=0;while(i<a.length&&d[i]===a[i])i++;if(i===a.length)return;d.set(a);this.boneTexture.needsUpdate=true}init(){}computeBoneTexture(){return this}}
 const attr=(a,n,norm)=>new THREE.BufferAttribute(a,n,norm);
 function geo(m,pos){const g=new THREE.BufferGeometry();g.setAttribute('position',attr(pos,3));const nr=new Int8Array(m.n*4);for(let i=0;i<m.n;i++){nr[i*4]=m.nrm[i*3];nr[i*4+1]=m.nrm[i*3+1];nr[i*4+2]=m.nrm[i*3+2]}g.setAttribute('normal',new THREE.BufferAttribute(nr,4,true));g.attributes.normal.itemSize=4;
  g.setAttribute('uv',attr(m.uv,2,true));g.setAttribute('skinIndex',attr(m.ji,4));g.setAttribute('skinWeight',attr(m.jw,4,true));g.setIndex(attr(m.idx,1));if(m.ao)g.setAttribute('aAo',attr(m.ao,1,true));g.setAttribute('bpos',attr(m.pos,3));return g}
@@ -59,7 +59,8 @@ const CLOTH_N=`vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;mapN.xy*=no
 let DUM=null;
 export const FILL={value:.6};
 export class Athlete{
- constructor(A,p,team,home,opts={}){const L=p.look,R=rng(L.seed),K=kitColors(team,home);this.p=p;this.assets=A;this.mat=new Float32Array(A.man.bones.length*16);this.skel=new FlatSkeleton(this.mat);this.group=new THREE.Group();this.group.matrixAutoUpdate=false;this.meshes=[];this.scale=L.h;this.tex=[];
+ constructor(A,p,team,home,opts={}){if(A.vr)return A.vr.make(p,team,home,opts);   // VR swaps in its own athlete (src/vr/body)
+  const L=p.look,R=rng(L.seed),K=kitColors(team,home);this.p=p;this.assets=A;this.mat=new Float32Array(A.man.bones.length*16);this.skel=new FlatSkeleton(this.mat);this.group=new THREE.Group();this.group.matrixAutoUpdate=false;this.meshes=[];this.scale=L.h;this.tex=[];
   const add=(g,m,o={})=>{const s=new THREE.SkinnedMesh(g,m);s.bind(this.skel,new THREE.Matrix4());s.frustumCulled=false;s.boundingSphere=new THREE.Sphere(new THREE.Vector3(),3);s.boundingBox=new THREE.Box3(new THREE.Vector3(-3,-3,-3),new THREE.Vector3(3,3,3));s.castShadow=o.cast!==false;s.receiveShadow=true;s.matrixAutoUpdate=false;this.group.add(s);this.meshes.push(s);return s};
   if(!DUM){const c=document.createElement('canvas');c.width=c.height=4;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,4,4);DUM=tex(c,false)}
   const T=A.T,mk=k=>{const pos=A.morphed(k,L);return fixN(geo(A.m[k],pos),A.m[k])};const H=n=>A.man.bones.find(b=>b.n==n).h;

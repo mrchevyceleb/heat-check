@@ -1,6 +1,8 @@
 // HDR pipeline: planar reflection, MSAA scene, half-res AO, bloom, depth of field, filmic grade.
 import * as THREE from 'three';
 const FS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+// the filmic curve, also used by the headset build (src/vr/render/stage.js)
+export const GT='vec3 gt(vec3 x){float P=1.,a=1.02,m=.22,l=.40,c=1.28;float l0=(P-m)*l/a,S0=m+l0,S1=m+a*l0,C2=a*P/(P-S1);vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2;vec3 T=m*pow(x/m,vec3(c)),L=m+a*(x-m),S=P-(P-S1)*exp(-C2*(x-S0)/P);return T*w0+L*w1+S*w2;}';
 const mk=(u,f,o={})=>new THREE.ShaderMaterial({uniforms:u,vertexShader:FS,fragmentShader:'varying vec2 vUv;\n'+f,depthTest:false,depthWrite:false,...o});
 const RT=(w,h,o={})=>new THREE.WebGLRenderTarget(Math.max(1,w|0),Math.max(1,h|0),{type:THREE.HalfFloatType,depthBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,...o});
 export class Post{
@@ -17,7 +19,7 @@ void main(){float z=lz(vUv);if(z>45.){gl_FragColor=vec4(1.,z,0.,1.);return;}vec3
   this.down=mk({t:{value:null},e:{value:new THREE.Vector2()}},`uniform sampler2D t;uniform vec2 e;void main(){vec3 c=texture2D(t,vUv).rgb*4.;c+=texture2D(t,vUv+e).rgb+texture2D(t,vUv-e).rgb+texture2D(t,vUv+vec2(e.x,-e.y)).rgb+texture2D(t,vUv+vec2(-e.x,e.y)).rgb;gl_FragColor=vec4(c/8.,1.);}`);
   this.up=mk({t:{value:null},e:{value:new THREE.Vector2()},k:{value:1}},`uniform sampler2D t;uniform vec2 e;uniform float k;void main(){vec3 c=vec3(0.);for(int x=-1;x<2;x++)for(int y=-1;y<2;y++){float w=(x==0?2.:1.)*(y==0?2.:1.);c+=texture2D(t,vUv+e*vec2(x,y)).rgb*w;}gl_FragColor=vec4(c/16.*k,1.);}`,{blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,transparent:true});
   this.fin=mk({t:{value:null},tA:{value:null},tB:{value:null},tS:{value:null},tD:{value:null},uAo:{value:.9},uE:{value:1},uT:{value:0},uDof:{value:new THREE.Vector3(10,0,0)},uNF:{value:new THREE.Vector2()},uFade:{value:0},uTint:{value:new THREE.Vector3(1,1,1)},uSat:{value:1.10},uPulse:{value:0},uSh:{value:.35},uR:{value:new THREE.Vector2()},uWipe:{value:0},uRad:{value:0}},`uniform sampler2D t,tA,tB,tS,tD;uniform float uAo,uE,uT,uFade,uSat,uPulse,uSh,uRad;uniform vec3 uDof,uTint;uniform vec2 uNF,uR;
-vec3 gt(vec3 x){float P=1.,a=1.02,m=.22,l=.40,c=1.28;float l0=(P-m)*l/a,S0=m+l0,S1=m+a*l0,C2=a*P/(P-S1);vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2;vec3 T=m*pow(x/m,vec3(c)),L=m+a*(x-m),S=P-(P-S1)*exp(-C2*(x-S0)/P);return T*w0+L*w1+S*w2;}
+${GT}
 void main(){vec2 u=vUv;vec3 c=texture2D(t,u).rgb;
  if(uSh>0.){vec2 e=1./uR;vec3 n=(texture2D(t,u+vec2(e.x,0.)).rgb+texture2D(t,u-vec2(e.x,0.)).rgb+texture2D(t,u+vec2(0.,e.y)).rgb+texture2D(t,u-vec2(0.,e.y)).rgb)*.25;vec3 q=c/(1.+c),qn=n/(1.+n);q=clamp(q+(q-qn)*uSh,0.,.985);c=q/(1.-q);}
  if(uRad>0.){vec2 dv=(u-.5)*uRad*.05;vec3 s=c;for(int i=1;i<8;i++)s+=texture2D(t,u-dv*float(i)).rgb;c=s/8.;}
